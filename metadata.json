@@ -1,0 +1,6 @@
+{
+  "name": "GymBro",
+  "description": "Offline Android fitness-app in Liquid Glass OLED-stijl om trainingsschema's te bouwen en oefeningen met interactieve 3D-spieranimaties en overbelastingswaarschuwingen te bekijken.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

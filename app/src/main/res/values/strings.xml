@@ -1,0 +1,133 @@
+<resources>
+    <string name="app_name">GymBro</string>
+    <string name="nav_plans">Schema\'s</string>
+    <string name="nav_exercises">Oefeningen</string>
+
+    <string name="plans_title">Jouw Schema\'s</string>
+    <string name="plans_subtitle">Offline trainingsplanner • Liquid Glass OLED</string>
+    <string name="plans_new_button">Nieuw schema</string>
+    <string name="plans_empty_title">Nog geen trainingsschema\'s</string>
+    <string name="plans_empty_subtitle">Maak je eerste schema aan en voeg oefeningen toe uit de lokale database.</string>
+    <string name="plans_create_dialog_title">Nieuw trainingsschema</string>
+    <string name="plans_edit_dialog_title">Schema bewerken</string>
+    <string name="plans_name_label">Naam van schema</string>
+    <string name="plans_name_placeholder">bijv. Push Day, Full Body A</string>
+    <string name="plans_goal_label">Focus / Trainingsdag</string>
+    <string name="plans_goal_placeholder">bijv. Borst, schouders &amp; triceps • Maandag</string>
+    <string name="plans_save">Opslaan</string>
+    <string name="plans_cancel">Annuleren</string>
+    <string name="plans_delete">Verwijderen</string>
+    <string name="plans_delete_confirm_title">Schema verwijderen?</string>
+    <string name="plans_delete_confirm_body">Weet je zeker dat je dit schema en alle ingestelde oefeningen wilt verwijderen?</string>
+
+    <string name="plan_detail_add_exercise">Oefening toevoegen</string>
+    <string name="plan_detail_empty_title">Schema is nog leeg</string>
+    <string name="plan_detail_empty_subtitle">Voeg oefeningen toe uit de lokale catalogus en stel sets, herhalingen, gewicht en rusttijd in.</string>
+    <string name="plan_detail_edit_exercise">Oefening aanpassen</string>
+    <string name="plan_detail_sets">Sets</string>
+    <string name="plan_detail_reps">Reps</string>
+    <string name="plan_detail_weight">Gewicht (kg)</string>
+    <string name="plan_detail_rest">Rust (sec)</string>
+    <string name="plan_detail_variation">Variatie</string>
+    <string name="plan_detail_start_rest">Rusttimer</string>
+    <string name="plan_detail_overload_summary">Overbelastingsalert in schema</string>
+
+    <string name="timer_title">Rusttimer</string>
+    <string name="timer_done">Rust klaar! Tijd voor je volgende set.</string>
+    <string name="timer_add_15">+15s</string>
+    <string name="timer_reset">Reset</string>
+    <string name="timer_close">Sluiten</string>
+
+    <string name="exercises_title">Oefeningen</string>
+    <string name="exercises_search_placeholder">Zoek oefening, spiergroep of materiaal…</string>
+    <string name="exercises_filter_all">Alle</string>
+    <string name="exercises_filter_low_back_safe">Onderrug-vriendelijk</string>
+    <string name="exercises_empty_title">Geen oefeningen gevonden</string>
+    <string name="exercises_empty_subtitle">Pas je zoekterm of spiergroepfilter aan.</string>
+    <string name="exercises_local_badge">Lokale database</string>
+
+    <string name="detail_3d_title">Interactieve 3D-Uitvoering</string>
+    <string name="detail_3d_hint">Sleep 360° om te draaien</string>
+    <string name="detail_legend_primary">Primair getraind</string>
+    <string name="detail_legend_secondary">Secundair</string>
+    <string name="detail_legend_overload">Overbelastingsrisico</string>
+    <string name="detail_muscles_title">Getrainde spiergroepen</string>
+    <string name="detail_overload_title">Overbelasting &amp; Blessurecheck</string>
+    <string name="detail_variations_title">Variaties &amp; Materiaal</string>
+    <string name="detail_steps_title">Uitvoering in stappen</string>
+    <string name="detail_add_to_plan">Toevoegen aan schema</string>
+    <string name="detail_added_toast">Toegevoegd aan schema!</string>
+    <string name="detail_choose_plan">Kies trainingsschema</string>
+    <string name="detail_quick_new_plan">+ Nieuw schema aanmaken</string>
+
+    <string name="cd_back">Terug</string>
+    <string name="cd_edit_plan">Schema bewerken</string>
+    <string name="cd_delete_plan">Schema verwijderen</string>
+    <string name="cd_play_pause">Afspelen of pauzeren</string>
+    <string name="cd_speed">Afspeelsnelheid wijzigen</string>
+    <string name="cd_move_up">Omhoog verplaatsen</string>
+    <string name="cd_move_down">Omlaag verplaatsen</string>
+    <string name="cd_remove_exercise">Uit schema verwijderen</string>
+    <string name="cd_clear_search">Zoekopdracht wissen</string>
+    <string name="cd_hero_banner">GymBro vloeibaar glas achtergrond</string>
+
+    <string name="nav_profile">Profiel</string>
+    <string name="profile_title">Jouw Profiel</string>
+    <string name="profile_subtitle">Persoonlijke blessurecheck &amp; spierfocus • 100% lokaal</string>
+    <string name="profile_section_basics">Basisgegevens</string>
+    <string name="profile_gender_label">Geslacht</string>
+    <string name="profile_age_label">Leeftijd (jaar)</string>
+    <string name="profile_weight_label">Gewicht (kg)</string>
+    <string name="profile_section_injuries">Blessures &amp; Gevoelige Zones</string>
+    <string name="profile_injuries_hint">Kies de zones waar je last van hebt. GymBro waarschuwt je automatisch bij risicovolle oefeningen.</string>
+    <string name="profile_injury_notes_label">Eigen notitie over blessures</string>
+    <string name="profile_injury_notes_placeholder">bijv. Gevoelige onderrug bij zwaar bukken, geen diepe dips…</string>
+    <string name="profile_section_focus">Focus-spiergroepen</string>
+    <string name="profile_focus_hint">Kies spiergroepen waar je extra aandacht aan wilt geven. Deze krijgen een opvallende Focus-badge.</string>
+    <string name="profile_save_button">Profiel opslaan</string>
+    <string name="profile_saved_toast">Profiel lokaal opgeslagen!</string>
+    <string name="profile_focus_badge">Focus</string>
+    <string name="profile_injury_alert_prefix">Jouw blessure</string>
+    <string name="profile_personal_warning_title">Persoonlijke blessurewaarschuwing</string>
+    <string name="profile_plan_injury_summary">Persoonlijke blessurecheck in schema</string>
+
+    <string name="workout_start">Start Workout</string>
+    <string name="workout_finish">Workout Afronden</string>
+    <string name="workout_cancel">Stoppen</string>
+    <string name="workout_active_badge">Actieve sessie</string>
+    <string name="workout_set_label">Set %1$d</string>
+    <string name="workout_history_title">Recente Workouts</string>
+    <string name="workout_history_empty">Nog geen afgeronde workouts. Start een schema om je sets en PR\'s bij te houden!</string>
+    <string name="progress_title">Voortgang &amp; PR\'s</string>
+    <string name="progress_pr_label">Persoonlijk Record</string>
+    <string name="progress_best_vol_label">Beste Set-volume</string>
+    <string name="progress_sets_logged_label">Gelogde Sets</string>
+    <string name="progress_empty">Log sets in de actieve workout-modus om hier je PR en voortgangsgrafiek te zien.</string>
+
+    <string name="safe_swap_button">Veilig alternatief</string>
+    <string name="safe_swap_sheet_title">Veilige alternatieven</string>
+    <string name="safe_swap_sheet_subtitle">Zelfde spiergroep, vriendelijker voor jouw blessurezones</string>
+    <string name="safe_swap_none">Geen veiliger alternatief gevonden binnen deze spiergroep — kies een lichtere variatie zoals Kabel of Machine.</string>
+
+    <string name="volume_balance_title">Weekoverzicht &amp; Focus-balans</string>
+    <string name="volume_balance_subtitle">Totaal geplande sets per spiergroep over al je schema\'s</string>
+    <string name="volume_focus_low_hint">Focus-spiergroep heeft nog extra volume nodig</string>
+
+    <string name="cd_duplicate_plan">Schema dupliceren</string>
+    <string name="cd_timer_alert_toggle">Trillen en geluid voor rusttimer schakelen</string>
+    <string name="custom_exercise_button">Eigen oefening</string>
+    <string name="custom_exercise_title">Nieuwe eigen oefening</string>
+    <string name="custom_exercise_badge">Eigen</string>
+    <string name="custom_exercise_name_label">Naam van oefening</string>
+    <string name="custom_exercise_name_placeholder">bijv. Bulgarian Split Squat</string>
+    <string name="custom_exercise_warning_label">Overbelastingswaarschuwing</string>
+    <string name="custom_exercise_tip_label">Veiligheidstip</string>
+    <string name="custom_exercise_motion_label">3D-Bewegingsstijl</string>
+    <string name="custom_exercise_delete">Eigen oefening verwijderen</string>
+    <string name="cd_splash_screen">GymBro Cyber Titan startscherm</string>
+
+    <string name="theme_section_title">Thema &amp; Uiterlijk</string>
+    <string name="theme_section_subtitle">Kies jouw favoriete kleurpalet — direct toegepast op de hele app</string>
+    <string name="theme_picker_title">Kies een GymBro-thema</string>
+    <string name="cd_open_theme_picker">Thema wijzigen</string>
+</resources>

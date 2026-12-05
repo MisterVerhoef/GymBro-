@@ -1,0 +1,480 @@
+package com.example.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.EventNote
+import androidx.compose.material.icons.automirrored.rounded.EventNote
+import androidx.compose.material.icons.outlined.FitnessCenter
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.example.R
+import com.example.data.model.ExerciseProgressStats
+import com.example.ui.components.GymBroSplashOverlay
+import com.example.ui.components.OledGlassBackdrop
+import com.example.ui.components.ThemeSelectorBottomSheet
+import com.example.ui.screens.ExerciseCatalogScreen
+import com.example.ui.screens.ExerciseDetailScreen
+import com.example.ui.screens.ProfileScreen
+import com.example.ui.screens.WorkoutPlanDetailScreen
+import com.example.ui.screens.WorkoutPlansScreen
+import com.example.ui.theme.CyberCyan
+import com.example.ui.theme.GlassBorderBright
+import com.example.ui.theme.GlassSurfaceDark
+import com.example.ui.theme.GlassSurfaceElevated
+import com.example.ui.theme.MutedSlate
+import com.example.ui.theme.OledBlack
+import com.example.ui.theme.PureWhite
+import com.example.ui.theme.VoltLime
+import com.example.ui.theme.VoltLimeDark
+
+const val ROUTE_PLANS = "plans"
+const val ROUTE_EXERCISES = "exercises"
+const val ROUTE_PROFILE = "profile"
+const val ROUTE_PLAN_DETAIL = "plan_detail/{planId}"
+const val ROUTE_EXERCISE_DETAIL = "exercise_detail/{exerciseId}"
+
+private data class TopDestination(
+    val route: String,
+    val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val testTag: String
+)
+
+private val topDestinations = listOf(
+    TopDestination(
+        route = ROUTE_PLANS,
+        labelRes = R.string.nav_plans,
+        selectedIcon = Icons.AutoMirrored.Rounded.EventNote,
+        unselectedIcon = Icons.AutoMirrored.Outlined.EventNote,
+        testTag = "nav_tab_plans"
+    ),
+    TopDestination(
+        route = ROUTE_EXERCISES,
+        labelRes = R.string.nav_exercises,
+        selectedIcon = Icons.Rounded.FitnessCenter,
+        unselectedIcon = Icons.Outlined.FitnessCenter,
+        testTag = "nav_tab_exercises"
+    ),
+    TopDestination(
+        route = ROUTE_PROFILE,
+        labelRes = R.string.nav_profile,
+        selectedIcon = Icons.Rounded.Person,
+        unselectedIcon = Icons.Outlined.Person,
+        testTag = "nav_tab_profile"
+    )
+)
+
+@Composable
+fun GymBroApp(viewModel: GymBroViewModel) {
+    val context = LocalContext.current
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    val isTopLevel = currentRoute == ROUTE_PLANS ||
+        currentRoute == ROUTE_EXERCISES ||
+        currentRoute == ROUTE_PROFILE
+
+    val plans by viewModel.workoutPlans.collectAsStateWithLifecycle()
+    val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
+    val allExercises by viewModel.allExercises.collectAsStateWithLifecycle()
+    val filteredExercises by viewModel.filteredExercises.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val selectedMuscle by viewModel.selectedMuscle.collectAsStateWithLifecycle()
+    val lowerBackFriendlyOnly by viewModel.lowerBackFriendlyOnly.collectAsStateWithLifecycle()
+    val restTimer by viewModel.restTimer.collectAsStateWithLifecycle()
+    val recentSessions by viewModel.recentSessions.collectAsStateWithLifecycle()
+    val weeklyMuscleVolumes by viewModel.weeklyMuscleVolumes.collectAsStateWithLifecycle()
+    val activeWorkout by viewModel.activeWorkout.collectAsStateWithLifecycle()
+    val selectedTheme by viewModel.selectedTheme.collectAsStateWithLifecycle()
+    val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
+    var showThemeSheet by remember { mutableStateOf(false) }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(snackbarMessage) {
+        snackbarMessage?.let { msg ->
+            snackbarHostState.showSnackbar(msg)
+            viewModel.consumeSnackbar()
+        }
+    }
+
+    // Trigger haptic + sound alert when rest timer hits 00:00
+    LaunchedEffect(restTimer.completionCount) {
+        if (restTimer.completionCount > 0 && restTimer.alertEnabled) {
+            RestTimerFeedbackHelper.triggerRestComplete(context)
+        }
+    }
+
+    fun navigateTopLevel(route: String) {
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    var showSplash by rememberSaveable { mutableStateOf(true) }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        OledGlassBackdrop {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useNavigationRail = maxWidth >= 600.dp
+
+            Row(modifier = Modifier.fillMaxSize()) {
+                if (useNavigationRail && isTopLevel) {
+                    NavigationRail(
+                        containerColor = GlassSurfaceDark.copy(alpha = 0.85f),
+                        contentColor = PureWhite,
+                        modifier = Modifier.fillMaxHeight()
+                    ) {
+                        Spacer(modifier = Modifier.height(24.dp))
+                        topDestinations.forEach { dest ->
+                            val selected = currentRoute == dest.route
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { navigateTopLevel(dest.route) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = stringResource(dest.labelRes)
+                                    )
+                                },
+                                label = { Text(stringResource(dest.labelRes)) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = VoltLimeDark,
+                                    selectedTextColor = VoltLime,
+                                    indicatorColor = VoltLime,
+                                    unselectedIconColor = MutedSlate,
+                                    unselectedTextColor = MutedSlate
+                                ),
+                                modifier = Modifier.testTag(dest.testTag)
+                            )
+                        }
+                    }
+                }
+
+                Scaffold(
+                    containerColor = Color.Transparent,
+                    contentWindowInsets = WindowInsets.statusBars,
+                    snackbarHost = {
+                        SnackbarHost(hostState = snackbarHostState) { data ->
+                            Snackbar(
+                                snackbarData = data,
+                                containerColor = GlassSurfaceElevated,
+                                contentColor = VoltLime,
+                                shape = RoundedCornerShape(16.dp)
+                            )
+                        }
+                    },
+                    bottomBar = {
+                        if (!useNavigationRail && isTopLevel) {
+                            LiquidGlassBottomBar(
+                                currentRoute = currentRoute,
+                                onSelectRoute = ::navigateTopLevel
+                            )
+                        }
+                    }
+                ) { innerPadding ->
+                    NavHost(
+                        navController = navController,
+                        startDestination = ROUTE_PLANS,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                    ) {
+                        composable(ROUTE_PLANS) {
+                            WorkoutPlansScreen(
+                                plans = plans,
+                                totalExercisesInDb = allExercises.size,
+                                weeklyVolumes = weeklyMuscleVolumes,
+                                recentSessions = recentSessions,
+                                onOpenPlan = { planId ->
+                                    navController.navigate("plan_detail/$planId")
+                                },
+                                onCreatePlan = { name, goal, onCreated ->
+                                    viewModel.createPlan(name, goal, onCreated)
+                                },
+                                onUpdatePlan = viewModel::updatePlan,
+                                onDuplicatePlan = viewModel::duplicatePlan,
+                                onDeletePlan = viewModel::deletePlan,
+                                onDeleteSession = viewModel::deleteWorkoutSession,
+                                onSelectVolumeMuscle = { muscle ->
+                                    viewModel.applyMuscleFilterExact(muscle)
+                                    navigateTopLevel(ROUTE_EXERCISES)
+                                },
+                                onOpenCatalog = { navigateTopLevel(ROUTE_EXERCISES) },
+                                onOpenThemePicker = { showThemeSheet = true }
+                            )
+                        }
+
+                        composable(ROUTE_EXERCISES) {
+                            ExerciseCatalogScreen(
+                                exercises = filteredExercises,
+                                totalCatalogCount = allExercises.size,
+                                searchQuery = searchQuery,
+                                selectedMuscle = selectedMuscle,
+                                lowerBackFriendlyOnly = lowerBackFriendlyOnly,
+                                plans = plans,
+                                userProfile = userProfile,
+                                onSearchQueryChange = viewModel::updateSearchQuery,
+                                onSelectMuscle = viewModel::selectMuscleFilter,
+                                onToggleLowerBackFriendly = viewModel::toggleLowerBackFriendly,
+                                onOpenExercise = { exerciseId ->
+                                    navController.navigate("exercise_detail/$exerciseId")
+                                },
+                                onAddExerciseToPlan = viewModel::addExerciseToPlan,
+                                onCreatePlanAndAddExercise = viewModel::createPlanAndAddExercise,
+                                onCreateCustomExercise = viewModel::addCustomExercise
+                            )
+                        }
+
+                        composable(ROUTE_PROFILE) {
+                            ProfileScreen(
+                                profile = userProfile,
+                                selectedTheme = selectedTheme,
+                                onSelectTheme = viewModel::selectTheme,
+                                onSaveProfile = viewModel::saveUserProfile
+                            )
+                        }
+
+                        composable(
+                            route = ROUTE_PLAN_DETAIL,
+                            arguments = listOf(navArgument("planId") { type = NavType.LongType })
+                        ) { entry ->
+                            val planId = entry.arguments?.getLong("planId") ?: 0L
+                            val planFlow = remember(planId) { viewModel.observePlan(planId) }
+                            val plan by planFlow.collectAsStateWithLifecycle(initialValue = null)
+
+                            WorkoutPlanDetailScreen(
+                                plan = plan,
+                                allExercises = allExercises,
+                                userProfile = userProfile,
+                                restTimerState = restTimer,
+                                activeWorkout = activeWorkout,
+                                onBack = { navController.popBackStack() },
+                                onUpdatePlan = viewModel::updatePlan,
+                                onDuplicatePlan = viewModel::duplicatePlan,
+                                onDeletePlan = viewModel::deletePlan,
+                                onOpenExerciseDetail = { exerciseId ->
+                                    navController.navigate("exercise_detail/$exerciseId")
+                                },
+                                onAddExerciseToPlan = viewModel::addExerciseToPlan,
+                                onUpdatePlanExercise = viewModel::updatePlanExercise,
+                                onSwapPlanExercise = viewModel::swapPlanExercise,
+                                onRemovePlanExercise = viewModel::removePlanExercise,
+                                onMovePlanExercise = viewModel::movePlanExercise,
+                                onStartWorkout = viewModel::startWorkout,
+                                onToggleActiveSet = viewModel::toggleActiveSetCompleted,
+                                onUpdateActiveSet = viewModel::updateActiveSetMetrics,
+                                onFinishWorkout = viewModel::finishActiveWorkout,
+                                onCancelWorkout = viewModel::cancelActiveWorkout,
+                                onStartRestTimer = viewModel::startRestTimer,
+                                onToggleRestTimer = viewModel::toggleRestTimerRunning,
+                                onAddRest15 = { viewModel.addRestSeconds(15) },
+                                onResetRestTimer = viewModel::resetRestTimer,
+                                onToggleRestAlerts = viewModel::toggleRestTimerAlerts,
+                                onDismissRestTimer = viewModel::dismissRestTimer,
+                                modifier = Modifier.navigationBarsPadding()
+                            )
+                        }
+
+                        composable(
+                            route = ROUTE_EXERCISE_DETAIL,
+                            arguments = listOf(navArgument("exerciseId") { type = NavType.StringType })
+                        ) { entry ->
+                            val exerciseId = entry.arguments?.getString("exerciseId").orEmpty()
+                            val exerciseFlow = remember(exerciseId) { viewModel.observeExercise(exerciseId) }
+                            val exercise by exerciseFlow.collectAsStateWithLifecycle(initialValue = null)
+                            val progressFlow = remember(exerciseId) { viewModel.observeExerciseProgress(exerciseId) }
+                            val progressStats by progressFlow.collectAsStateWithLifecycle(
+                                initialValue = ExerciseProgressStats(
+                                    personalRecordKg = 0.0,
+                                    bestSetVolumeKg = 0.0,
+                                    totalLoggedSets = 0,
+                                    historyPoints = emptyList()
+                                )
+                            )
+
+                            ExerciseDetailScreen(
+                                exercise = exercise,
+                                allExercises = allExercises,
+                                progressStats = progressStats,
+                                plans = plans,
+                                userProfile = userProfile,
+                                onBack = { navController.popBackStack() },
+                                onOpenAlternative = { altId ->
+                                    navController.navigate("exercise_detail/$altId")
+                                },
+                                onDeleteCustomExercise = { id, name ->
+                                    viewModel.deleteCustomExercise(id, name)
+                                    navController.popBackStack()
+                                },
+                                onAddExerciseToPlan = viewModel::addExerciseToPlan,
+                                onCreatePlanAndAddExercise = viewModel::createPlanAndAddExercise,
+                                modifier = Modifier.navigationBarsPadding()
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        }
+
+        GymBroSplashOverlay(
+            visible = showSplash,
+            onFinished = { showSplash = false }
+        )
+
+        if (showThemeSheet) {
+            ThemeSelectorBottomSheet(
+                selectedTheme = selectedTheme,
+                onDismiss = { showThemeSheet = false },
+                onSelectTheme = { preset ->
+                    viewModel.selectTheme(preset)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiquidGlassBottomBar(
+    currentRoute: String?,
+    onSelectRoute: (String) -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.Transparent, OledBlack.copy(alpha = 0.92f))
+                )
+            )
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(50))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            GlassSurfaceElevated.copy(alpha = 0.88f),
+                            GlassSurfaceDark.copy(alpha = 0.94f)
+                        )
+                    )
+                )
+                .border(
+                    1.dp,
+                    Brush.horizontalGradient(
+                        listOf(
+                            GlassBorderBright.copy(alpha = 0.35f),
+                            CyberCyan.copy(alpha = 0.25f),
+                            VoltLime.copy(alpha = 0.35f)
+                        )
+                    ),
+                    RoundedCornerShape(50)
+                )
+                .padding(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            topDestinations.forEach { dest ->
+                val selected = currentRoute == dest.route
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (selected) VoltLime else Color.Transparent)
+                        .testTag(dest.testTag)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(color = VoltLime),
+                            onClick = { onSelectRoute(dest.route) }
+                        )
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                        contentDescription = stringResource(dest.labelRes),
+                        tint = if (selected) VoltLimeDark else PureWhite.copy(alpha = 0.75f),
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = stringResource(dest.labelRes),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) VoltLimeDark else PureWhite.copy(alpha = 0.78f),
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}

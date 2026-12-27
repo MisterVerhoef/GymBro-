@@ -1,8 +1,14 @@
 package com.example.ui
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.ai.AiCoachMessage
+import com.example.ai.AiCoachUiState
+import com.example.ai.AiPlanRequest
+import com.example.ai.GeneratedPlanPreview
+import com.example.ai.GymBroAiService
 import com.example.data.local.ThemePreferences
 import com.example.data.model.EquipmentVariation
 import com.example.data.model.Exercise
@@ -14,9 +20,16 @@ import com.example.data.model.WorkoutPlanItem
 import com.example.data.model.WorkoutPlanWithItems
 import com.example.data.model.WorkoutSessionSummary
 import com.example.data.repository.GymBroRepository
+import com.example.ui.theme.CustomThemeColors
 import com.example.ui.theme.GymBroThemePreset
+import com.example.ui.theme.GymBroThemeState
 import com.example.ui.theme.currentGymBroPalette
+import com.example.update.AppUpdateRepository
+import com.example.update.UpdateStatus
+import com.example.update.UpdateUiState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,11 +85,19 @@ data class ActiveWorkoutState(
 
 class GymBroViewModel(
     private val repository: GymBroRepository,
-    private val themePreferences: ThemePreferences
+    private val themePreferences: ThemePreferences,
+    private val updateRepository: AppUpdateRepository,
+    private val aiService: GymBroAiService
 ) : ViewModel() {
 
-    private val _selectedTheme = MutableStateFlow(themePreferences.loadTheme())
-    val selectedTheme: StateFlow<GymBroThemePreset> = _selectedTheme.asStateFlow()
+    private val _themeState = MutableStateFlow(themePreferences.loadThemeState())
+    val themeState: StateFlow<GymBroThemeState> = _themeState.asStateFlow()
+
+    private val _updateState = MutableStateFlow(updateRepository.loadInitialState())
+    val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
+
+    private val _aiCoachState = MutableStateFlow(AiCoachUiState())
+    val aiCoachState: StateFlow<AiCoachUiState> = _aiCoachState.asStateFlow()
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -98,6 +119,8 @@ class GymBroViewModel(
 
     private var timerJob: Job? = null
     private var workoutElapsedJob: Job? = null
+    private var aiJob: Job? = null
+    private var updateCheckJob: Job? = null
 
     val allExercises: StateFlow<List<Exercise>> = repository.allExercises
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -147,6 +170,10 @@ class GymBroViewModel(
         viewModelScope.launch {
             repository.ensureSeeded()
         }
+        // Automatically check GitHub Releases silently on launch when a repository is configured
+        if (_updateState.value.repoSlug.isNotBlank()) {
+            checkForUpdates(silent = true)
+        }
     }
 
     fun observePlan(planId: Long): Flow<WorkoutPlanWithItems?> =
@@ -180,11 +207,24 @@ class GymBroViewModel(
     }
 
     fun selectTheme(preset: GymBroThemePreset) {
-        if (_selectedTheme.value == preset) return
-        themePreferences.saveTheme(preset)
-        currentGymBroPalette = preset.palette
-        _selectedTheme.value = preset
+        val current = _themeState.value
+        if (current.preset == preset) return
+        themePreferences.saveThemePreset(preset)
+        val updated = current.copy(preset = preset)
+        currentGymBroPalette = updated.activePalette
+        _themeState.value = updated
         _snackbarMessage.value = "Thema gewijzigd naar ${preset.displayName}"
+    }
+
+    fun saveCustomTheme(colors: CustomThemeColors) {
+        themePreferences.saveCustomTheme(colors, activate = true)
+        val updated = GymBroThemeState(
+            preset = GymBroThemePreset.CUSTOM,
+            customColors = colors
+        )
+        currentGymBroPalette = updated.activePalette
+        _themeState.value = updated
+        _snackbarMessage.value = "Eigen kleurenpalet toegepast!"
     }
 
     // ==================== PLAN CRUD & DUPLICATION ====================
@@ -545,13 +585,309 @@ class GymBroViewModel(
         }
     }
 
+    // ==================== IN-APP UPDATES (GITHUB RELEASES) ====================
+
+    fun saveUpdateRepoSlug(rawInput: String): Boolean {
+        val normalized = updateRepository.saveRepoSlug(rawInput) ?: return false
+        _updateState.update {
+            it.copy(
+                repoSlug = normalized,
+                dismissedBannerTag = "",
+                status = UpdateStatus.Idle
+            )
+        }
+        _snackbarMessage.value = "GitHub-repo ingesteld: $normalized"
+        checkForUpdates(silent = false)
+        return true
+    }
+
+    fun checkForUpdates(silent: Boolean = false) {
+        val repoSlug = _updateState.value.repoSlug
+        if (repoSlug.isBlank()) {
+            _updateState.update { it.copy(status = UpdateStatus.NotConfigured) }
+            return
+        }
+        updateCheckJob?.cancel()
+        updateCheckJob = viewModelScope.launch {
+            _updateState.update { it.copy(status = UpdateStatus.Checking) }
+            val result = updateRepository.checkForUpdate(repoSlug)
+            val checkedAt = if (result is UpdateStatus.UpToDate || result is UpdateStatus.UpdateAvailable) {
+                System.currentTimeMillis()
+            } else {
+                _updateState.value.lastCheckedAt
+            }
+            _updateState.update {
+                it.copy(
+                    status = result,
+                    lastCheckedAt = checkedAt
+                )
+            }
+            if (!silent) {
+                when (result) {
+                    is UpdateStatus.UpToDate -> {
+                        _snackbarMessage.value = "GymBro v${_updateState.value.currentVersion} is helemaal up-to-date!"
+                    }
+                    is UpdateStatus.UpdateAvailable -> {
+                        _snackbarMessage.value = "Nieuwe versie v${result.release.cleanVersion} gevonden!"
+                    }
+                    is UpdateStatus.Error -> {
+                        _snackbarMessage.value = result.message
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    fun dismissUpdateBanner() {
+        val tag = _updateState.value.availableRelease?.tagName ?: return
+        updateRepository.dismissBannerForTag(tag)
+        _updateState.update { it.copy(dismissedBannerTag = tag) }
+    }
+
+    // ==================== GYMBRO AI COACH (FIREBASE AI LOGIC) ====================
+
+    private fun buildCurrentAthleteContext(): String = aiService.buildAthleteContextBlock(
+        profile = userProfile.value,
+        plans = workoutPlans.value,
+        catalog = allExercises.value,
+        weeklyVolumes = weeklyMuscleVolumes.value,
+        recentSessions = recentSessions.value
+    )
+
+    fun sendAiCoachMessage(prompt: String) {
+        val cleanPrompt = prompt.trim()
+        if (cleanPrompt.isEmpty()) return
+        if (_aiCoachState.value.isStreaming || _aiCoachState.value.isGeneratingPlan) return
+
+        val previousHistory = _aiCoachState.value.messages
+        val userMsg = AiCoachMessage(isUser = true, text = cleanPrompt)
+        val placeholderAiMsg = AiCoachMessage(isUser = false, text = "", isStreaming = true)
+
+        _aiCoachState.update {
+            it.copy(
+                messages = it.messages + userMsg + placeholderAiMsg,
+                isStreaming = true,
+                errorMessage = null,
+                lastFailedPrompt = null
+            )
+        }
+
+        aiJob?.cancel()
+        aiJob = viewModelScope.launch {
+            try {
+                val contextBlock = buildCurrentAthleteContext()
+                val finalReply = aiService.sendChatMessageStream(
+                    previousMessages = previousHistory,
+                    userMessage = cleanPrompt,
+                    athleteContextBlock = contextBlock
+                ) { streamedText ->
+                    _aiCoachState.update { state ->
+                        state.copy(
+                            messages = state.messages.map { msg ->
+                                if (msg.id == placeholderAiMsg.id) {
+                                    msg.copy(text = streamedText, isStreaming = true)
+                                } else {
+                                    msg
+                                }
+                            }
+                        )
+                    }
+                }
+
+                if (finalReply.isBlank()) {
+                    throw IllegalStateException("GymBro AI Coach gaf een leeg antwoord terug. Probeer het opnieuw.")
+                }
+
+                _aiCoachState.update { state ->
+                    state.copy(
+                        messages = state.messages.map { msg ->
+                            if (msg.id == placeholderAiMsg.id) {
+                                msg.copy(text = finalReply, isStreaming = false)
+                            } else {
+                                msg
+                            }
+                        },
+                        isStreaming = false,
+                        errorMessage = null
+                    )
+                }
+            } catch (e: TimeoutCancellationException) {
+                Log.e(AI_TAG, "AI Coach streaming timed out", e)
+                failAiMessage(
+                    placeholderId = placeholderAiMsg.id,
+                    prompt = cleanPrompt,
+                    errorText = "Het antwoord duurde te lang (time-out). Controleer je verbinding en probeer het opnieuw."
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(AI_TAG, "AI Coach streaming failed", e)
+                failAiMessage(
+                    placeholderId = placeholderAiMsg.id,
+                    prompt = cleanPrompt,
+                    errorText = formatAiError(e)
+                )
+            }
+        }
+    }
+
+    fun generateAiWorkoutPlan(request: AiPlanRequest) {
+        if (_aiCoachState.value.isStreaming || _aiCoachState.value.isGeneratingPlan) return
+
+        val catalog = allExercises.value
+        val requestSummary = buildString {
+            append("Genereer trainingsschema: ${request.splitFocus} • ${request.goal} (~${request.durationMinutes} min)")
+            if (request.extraNotes.isNotBlank()) {
+                append("\nExtra wens: ${request.extraNotes.trim()}")
+            }
+        }
+
+        val userMsg = AiCoachMessage(isUser = true, text = requestSummary)
+        val placeholderAiMsg = AiCoachMessage(isUser = false, text = "", isStreaming = true)
+
+        _aiCoachState.update {
+            it.copy(
+                messages = it.messages + userMsg + placeholderAiMsg,
+                isGeneratingPlan = true,
+                errorMessage = null,
+                lastFailedPrompt = null
+            )
+        }
+
+        aiJob?.cancel()
+        aiJob = viewModelScope.launch {
+            try {
+                val contextBlock = buildCurrentAthleteContext()
+                val planPreview = aiService.generateStructuredPlan(
+                    request = request,
+                    athleteContextBlock = contextBlock,
+                    catalog = catalog
+                )
+
+                val introText = planPreview.rationale.ifBlank {
+                    "Hier is een persoonlijk, blessureveilig trainingsschema afgestemd op jouw profiel en catalogus:"
+                }
+
+                _aiCoachState.update { state ->
+                    state.copy(
+                        messages = state.messages.map { msg ->
+                            if (msg.id == placeholderAiMsg.id) {
+                                msg.copy(
+                                    text = introText,
+                                    isStreaming = false,
+                                    generatedPlan = planPreview
+                                )
+                            } else {
+                                msg
+                            }
+                        },
+                        isGeneratingPlan = false,
+                        errorMessage = null
+                    )
+                }
+            } catch (e: TimeoutCancellationException) {
+                Log.e(AI_TAG, "AI workout plan generation timed out", e)
+                failAiMessage(
+                    placeholderId = placeholderAiMsg.id,
+                    prompt = null,
+                    errorText = "Het genereren van het trainingsschema duurde te lang. Probeer het opnieuw."
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(AI_TAG, "AI workout plan generation failed", e)
+                failAiMessage(
+                    placeholderId = placeholderAiMsg.id,
+                    prompt = null,
+                    errorText = formatAiError(e)
+                )
+            }
+        }
+    }
+
+    fun saveGeneratedAiPlan(
+        messageId: String,
+        preview: GeneratedPlanPreview,
+        onSaved: (Long) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val newPlanId = repository.createPlanWithExercises(preview)
+            _aiCoachState.update { state ->
+                state.copy(
+                    messages = state.messages.map { msg ->
+                        if (msg.id == messageId) {
+                            msg.copy(savedPlanId = newPlanId)
+                        } else {
+                            msg
+                        }
+                    }
+                )
+            }
+            _snackbarMessage.value = "AI-schema \"${preview.name}\" opgeslagen!"
+            onSaved(newPlanId)
+        }
+    }
+
+    fun retryLastAiPrompt() {
+        val prompt = _aiCoachState.value.lastFailedPrompt ?: return
+        _aiCoachState.update { it.copy(errorMessage = null, lastFailedPrompt = null) }
+        sendAiCoachMessage(prompt)
+    }
+
+    fun clearAiError() {
+        _aiCoachState.update { it.copy(errorMessage = null) }
+    }
+
+    fun resetAiCoachChat() {
+        aiJob?.cancel()
+        _aiCoachState.value = AiCoachUiState()
+    }
+
+    private fun failAiMessage(placeholderId: String, prompt: String?, errorText: String) {
+        _aiCoachState.update { state ->
+            state.copy(
+                messages = state.messages.filterNot { it.id == placeholderId && it.text.isBlank() }
+                    .map { msg -> if (msg.id == placeholderId) msg.copy(isStreaming = false) else msg },
+                isStreaming = false,
+                isGeneratingPlan = false,
+                errorMessage = errorText,
+                lastFailedPrompt = prompt
+            )
+        }
+    }
+
+    private fun formatAiError(e: Exception): String {
+        val raw = e.localizedMessage.orEmpty()
+        return when {
+            raw.contains("Unable to resolve host", ignoreCase = true) ||
+                raw.contains("network", ignoreCase = true) ->
+                "Geen internetverbinding. De GymBro AI Coach heeft internet nodig."
+            raw.contains("403") || raw.contains("App Check", ignoreCase = true) ->
+                "AI-verificatie (App Check) mislukt: $raw"
+            raw.isNotBlank() -> raw
+            else -> "Er ging iets mis bij de GymBro AI Coach. Probeer het opnieuw."
+        }
+    }
+
+    companion object {
+        private const val AI_TAG = "GymBroAiViewModel"
+    }
+
     class Factory(
         private val repository: GymBroRepository,
-        private val themePreferences: ThemePreferences
+        private val themePreferences: ThemePreferences,
+        private val updateRepository: AppUpdateRepository,
+        private val aiService: GymBroAiService
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return GymBroViewModel(repository, themePreferences) as T
+            return GymBroViewModel(
+                repository = repository,
+                themePreferences = themePreferences,
+                updateRepository = updateRepository,
+                aiService = aiService
+            ) as T
         }
     }
 }

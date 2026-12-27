@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -67,9 +68,15 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.R
 import com.example.data.model.ExerciseProgressStats
+import com.example.ui.components.AiCoachBottomSheet
+import com.example.ui.components.AppUpdateTopBanner
+import com.example.ui.components.CustomThemeBuilderSheet
+import com.example.ui.components.FloatingAiCoachButton
+import com.example.ui.components.GitHubRepoConfigDialog
 import com.example.ui.components.GymBroSplashOverlay
 import com.example.ui.components.OledGlassBackdrop
 import com.example.ui.components.ThemeSelectorBottomSheet
+import com.example.ui.components.UpdateReleaseDetailSheet
 import com.example.ui.screens.ExerciseCatalogScreen
 import com.example.ui.screens.ExerciseDetailScreen
 import com.example.ui.screens.ProfileScreen
@@ -144,9 +151,15 @@ fun GymBroApp(viewModel: GymBroViewModel) {
     val recentSessions by viewModel.recentSessions.collectAsStateWithLifecycle()
     val weeklyMuscleVolumes by viewModel.weeklyMuscleVolumes.collectAsStateWithLifecycle()
     val activeWorkout by viewModel.activeWorkout.collectAsStateWithLifecycle()
-    val selectedTheme by viewModel.selectedTheme.collectAsStateWithLifecycle()
+    val themeState by viewModel.themeState.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val aiCoachState by viewModel.aiCoachState.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
     var showThemeSheet by remember { mutableStateOf(false) }
+    var showCustomThemeBuilder by remember { mutableStateOf(false) }
+    var showAiCoachSheet by remember { mutableStateOf(false) }
+    var showUpdateReleaseSheet by remember { mutableStateOf(false) }
+    var showRepoConfigDialog by remember { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(snackbarMessage) {
@@ -235,14 +248,29 @@ fun GymBroApp(viewModel: GymBroViewModel) {
                         }
                     }
                 ) { innerPadding ->
-                    NavHost(
-                        navController = navController,
-                        startDestination = ROUTE_PLANS,
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding)
                     ) {
-                        composable(ROUTE_PLANS) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            if (isTopLevel) {
+                                AppUpdateTopBanner(
+                                    visible = updateState.shouldShowBanner,
+                                    release = updateState.availableRelease,
+                                    onOpenDetails = { showUpdateReleaseSheet = true },
+                                    onDismiss = viewModel::dismissUpdateBanner
+                                )
+                            }
+
+                            NavHost(
+                                navController = navController,
+                                startDestination = ROUTE_PLANS,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                            ) {
+                                composable(ROUTE_PLANS) {
                             WorkoutPlansScreen(
                                 plans = plans,
                                 totalExercisesInDb = allExercises.size,
@@ -291,8 +319,13 @@ fun GymBroApp(viewModel: GymBroViewModel) {
                         composable(ROUTE_PROFILE) {
                             ProfileScreen(
                                 profile = userProfile,
-                                selectedTheme = selectedTheme,
+                                themeState = themeState,
+                                updateState = updateState,
                                 onSelectTheme = viewModel::selectTheme,
+                                onOpenCustomThemeBuilder = { showCustomThemeBuilder = true },
+                                onCheckUpdates = { viewModel.checkForUpdates(silent = false) },
+                                onOpenRepoConfig = { showRepoConfigDialog = true },
+                                onOpenReleaseSheet = { showUpdateReleaseSheet = true },
                                 onSaveProfile = viewModel::saveUserProfile
                             )
                         }
@@ -374,6 +407,24 @@ fun GymBroApp(viewModel: GymBroViewModel) {
                                 modifier = Modifier.navigationBarsPadding()
                             )
                         }
+                            }
+                        }
+
+                        // Floating AI Coach button on all 3 main screens (zero overlap with existing FABs)
+                        if (isTopLevel) {
+                            val fabAlignment = if (currentRoute == ROUTE_PLANS) {
+                                Alignment.BottomStart
+                            } else {
+                                Alignment.BottomEnd
+                            }
+                            FloatingAiCoachButton(
+                                isBusy = aiCoachState.isStreaming || aiCoachState.isGeneratingPlan,
+                                onClick = { showAiCoachSheet = true },
+                                modifier = Modifier
+                                    .align(fabAlignment)
+                                    .padding(horizontal = 16.dp, vertical = 16.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -387,11 +438,64 @@ fun GymBroApp(viewModel: GymBroViewModel) {
 
         if (showThemeSheet) {
             ThemeSelectorBottomSheet(
-                selectedTheme = selectedTheme,
+                themeState = themeState,
                 onDismiss = { showThemeSheet = false },
                 onSelectTheme = { preset ->
                     viewModel.selectTheme(preset)
+                },
+                onOpenCustomBuilder = {
+                    showThemeSheet = false
+                    showCustomThemeBuilder = true
                 }
+            )
+        }
+
+        if (showCustomThemeBuilder) {
+            CustomThemeBuilderSheet(
+                initialColors = themeState.customColors,
+                onDismiss = { showCustomThemeBuilder = false },
+                onApply = { colors ->
+                    viewModel.saveCustomTheme(colors)
+                    showCustomThemeBuilder = false
+                }
+            )
+        }
+
+        if (showAiCoachSheet) {
+            AiCoachBottomSheet(
+                state = aiCoachState,
+                userProfile = userProfile,
+                planCount = plans.size,
+                weeklyVolumes = weeklyMuscleVolumes,
+                onSendMessage = viewModel::sendAiCoachMessage,
+                onGeneratePlan = viewModel::generateAiWorkoutPlan,
+                onSaveGeneratedPlan = { messageId, preview ->
+                    viewModel.saveGeneratedAiPlan(messageId, preview)
+                },
+                onOpenSavedPlan = { planId ->
+                    showAiCoachSheet = false
+                    navController.navigate("plan_detail/$planId")
+                },
+                onRetry = viewModel::retryLastAiPrompt,
+                onResetChat = viewModel::resetAiCoachChat,
+                onDismiss = { showAiCoachSheet = false }
+            )
+        }
+
+        val availableRelease = updateState.availableRelease
+        if (showUpdateReleaseSheet && availableRelease != null) {
+            UpdateReleaseDetailSheet(
+                currentVersion = updateState.currentVersion,
+                release = availableRelease,
+                onDismiss = { showUpdateReleaseSheet = false }
+            )
+        }
+
+        if (showRepoConfigDialog) {
+            GitHubRepoConfigDialog(
+                initialRepo = updateState.repoSlug,
+                onDismiss = { showRepoConfigDialog = false },
+                onSave = viewModel::saveUpdateRepoSlug
             )
         }
     }

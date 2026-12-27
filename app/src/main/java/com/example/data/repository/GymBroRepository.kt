@@ -258,6 +258,33 @@ class GymBroRepository(
         )
     }
 
+    suspend fun createPlanWithExercises(
+        preview: com.example.ai.GeneratedPlanPreview
+    ): Long = withContext(Dispatchers.IO) {
+        val newPlanId = workoutPlanDao.insertPlan(
+            WorkoutPlanEntity(
+                name = preview.name.trim(),
+                goal = preview.goal.trim(),
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        preview.exercises.forEachIndexed { index, suggestion ->
+            workoutPlanDao.insertPlanExercise(
+                WorkoutPlanExerciseEntity(
+                    planId = newPlanId,
+                    exerciseId = suggestion.exerciseId,
+                    selectedVariation = suggestion.variation.name,
+                    sets = suggestion.sets.coerceIn(1, 20),
+                    reps = suggestion.reps.coerceIn(1, 100),
+                    weightKg = suggestion.weightKg.coerceIn(0.0, 500.0),
+                    restSeconds = suggestion.restSeconds.coerceIn(15, 600),
+                    sortOrder = index
+                )
+            )
+        }
+        newPlanId
+    }
+
     suspend fun updatePlan(planId: Long, name: String, goal: String) = withContext(Dispatchers.IO) {
         workoutPlanDao.updatePlan(
             WorkoutPlanEntity(

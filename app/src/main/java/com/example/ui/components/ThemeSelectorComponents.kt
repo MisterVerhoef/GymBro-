@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,11 +25,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
@@ -48,6 +52,7 @@ import com.example.R
 import com.example.ui.theme.CyberCyan
 import com.example.ui.theme.GlassSurfaceDark
 import com.example.ui.theme.GymBroThemePreset
+import com.example.ui.theme.GymBroThemeState
 import com.example.ui.theme.PureOledBlack
 import com.example.ui.theme.PureStageWhite
 import com.example.ui.theme.PureWhite
@@ -55,8 +60,9 @@ import com.example.ui.theme.VoltLime
 
 @Composable
 fun ThemeSelectorCard(
-    selectedTheme: GymBroThemePreset,
+    themeState: GymBroThemeState,
     onSelectTheme: (GymBroThemePreset) -> Unit,
+    onOpenCustomBuilder: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     LiquidGlassCard(
@@ -88,7 +94,7 @@ fun ThemeSelectorCard(
                     )
                 }
                 NeonPillBadge(
-                    text = selectedTheme.displayName,
+                    text = themeState.activeDisplayName,
                     accentColor = CyberCyan
                 )
             }
@@ -100,8 +106,9 @@ fun ThemeSelectorCard(
             )
 
             ThemePresetGrid(
-                selectedTheme = selectedTheme,
-                onSelectTheme = onSelectTheme
+                themeState = themeState,
+                onSelectTheme = onSelectTheme,
+                onOpenCustomBuilder = onOpenCustomBuilder
             )
         }
     }
@@ -110,9 +117,10 @@ fun ThemeSelectorCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ThemeSelectorBottomSheet(
-    selectedTheme: GymBroThemePreset,
+    themeState: GymBroThemeState,
     onDismiss: () -> Unit,
-    onSelectTheme: (GymBroThemePreset) -> Unit
+    onSelectTheme: (GymBroThemePreset) -> Unit,
+    onOpenCustomBuilder: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -169,8 +177,9 @@ fun ThemeSelectorBottomSheet(
             )
 
             ThemePresetGrid(
-                selectedTheme = selectedTheme,
-                onSelectTheme = onSelectTheme
+                themeState = themeState,
+                onSelectTheme = onSelectTheme,
+                onOpenCustomBuilder = onOpenCustomBuilder
             )
         }
     }
@@ -178,11 +187,12 @@ fun ThemeSelectorBottomSheet(
 
 @Composable
 fun ThemePresetGrid(
-    selectedTheme: GymBroThemePreset,
+    themeState: GymBroThemeState,
     onSelectTheme: (GymBroThemePreset) -> Unit,
+    onOpenCustomBuilder: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val rows = remember { GymBroThemePreset.entries.chunked(2) }
+    val rows = remember { GymBroThemePreset.builtInPresets.chunked(2) }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -195,7 +205,7 @@ fun ThemePresetGrid(
                 rowPresets.forEach { preset ->
                     ThemePresetTile(
                         preset = preset,
-                        selected = preset == selectedTheme,
+                        selected = preset == themeState.preset,
                         onClick = { onSelectTheme(preset) },
                         modifier = Modifier.weight(1f)
                     )
@@ -204,6 +214,146 @@ fun ThemePresetGrid(
                     Spacer(modifier = Modifier.weight(1f))
                 }
             }
+        }
+
+        // Dedicated Custom Color Palette Tile
+        CustomPaletteTile(
+            themeState = themeState,
+            onActivateCustom = { onSelectTheme(GymBroThemePreset.CUSTOM) },
+            onOpenBuilder = onOpenCustomBuilder
+        )
+    }
+}
+
+@Composable
+private fun CustomPaletteTile(
+    themeState: GymBroThemeState,
+    onActivateCustom: () -> Unit,
+    onOpenBuilder: () -> Unit
+) {
+    val p = remember(themeState.customColors) { themeState.customColors.toPalette() }
+    val selected = themeState.preset == GymBroThemePreset.CUSTOM
+    val shape = RoundedCornerShape(18.dp)
+    val borderColor = if (selected) p.primary else p.glassBorderBright.copy(alpha = 0.4f)
+    val checkTint = if (p.primary.luminance() > 0.42f) PureOledBlack else PureStageWhite
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(p.background, p.glassSurfaceDark, p.glassSurfaceElevated)
+                )
+            )
+            .border(if (selected) 2.dp else 1.dp, borderColor, shape)
+            .testTag("theme_card_CUSTOM")
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(color = p.primary),
+                onClick = {
+                    if (selected) onOpenBuilder() else onActivateCustom()
+                }
+            )
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(p.primary)
+                        .border(1.dp, p.onSurface.copy(alpha = 0.3f), CircleShape)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(p.secondary)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(p.tertiary)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Column {
+                    Text(
+                        text = stringResource(R.string.custom_theme_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = p.onSurface
+                    )
+                    Text(
+                        text = "${themeState.customColors.baseStyle.displayName} • Eigen kleuren",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp,
+                        color = p.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(p.primary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = checkTint,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Brush.horizontalGradient(listOf(p.primary, p.secondary, p.tertiary)))
+        )
+
+        OutlinedButton(
+            onClick = onOpenBuilder,
+            border = BorderStroke(1.dp, p.primary.copy(alpha = 0.7f)),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = p.primary.copy(alpha = 0.14f),
+                contentColor = p.primary
+            ),
+            shape = RoundedCornerShape(50),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 44.dp)
+                .testTag("open_custom_theme_builder_button")
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Tune,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = stringResource(R.string.custom_theme_edit_button),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }
@@ -244,7 +394,6 @@ private fun ThemePresetTile(
             .padding(12.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Miniature swatch bar + active check
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -306,7 +455,6 @@ private fun ThemePresetTile(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Mini glass bar preview
         Box(
             modifier = Modifier
                 .fillMaxWidth()

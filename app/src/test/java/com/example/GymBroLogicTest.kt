@@ -208,14 +208,14 @@ class GymBroLogicTest {
 
     @Test
     fun `theme presets have unique accents, valid lookup, and update dynamic tokens`() {
-        val presets = com.example.ui.theme.GymBroThemePreset.entries
-        assertTrue("Expected at least 6 curated themes", presets.size >= 6)
+        val presets = com.example.ui.theme.GymBroThemePreset.builtInPresets
+        assertTrue("Expected at least 6 built-in themes", presets.size >= 6)
         assertEquals(
-            "Every theme preset must have a distinct primary color",
+            "Every built-in theme preset must have a distinct primary color",
             presets.size,
             presets.map { it.palette.primary }.toSet().size
         )
-        presets.forEach { preset ->
+        com.example.ui.theme.GymBroThemePreset.entries.forEach { preset ->
             assertEquals(preset, com.example.ui.theme.GymBroThemePreset.fromCode(preset.name))
             assertTrue(preset.displayName.isNotBlank())
         }
@@ -232,5 +232,113 @@ class GymBroLogicTest {
             MuscleGroup.CHEST.accentColor
         )
         com.example.ui.theme.currentGymBroPalette = com.example.ui.theme.GymBroThemePreset.CYBER_VOLT.palette
+    }
+
+    @Test
+    fun `custom theme colors derive crisp onPrimary contrast and activate via theme state`() {
+        val brightCustom = com.example.ui.theme.CustomThemeColors(
+            baseStyle = com.example.ui.theme.CustomThemeBase.OLED_BLACK,
+            primaryArgb = 0xFFFFFF00.toInt(),
+            secondaryArgb = 0xFF00E5FF.toInt(),
+            tertiaryArgb = 0xFFFF2E93.toInt()
+        )
+        val brightPalette = brightCustom.toPalette()
+        assertFalse(brightPalette.isLight)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF080A00), brightPalette.onPrimary)
+
+        val deepCustom = com.example.ui.theme.CustomThemeColors(
+            baseStyle = com.example.ui.theme.CustomThemeBase.LIGHT_FROST,
+            primaryArgb = 0xFF1D4ED8.toInt(),
+            secondaryArgb = 0xFF059669.toInt(),
+            tertiaryArgb = 0xFF7C3AED.toInt()
+        )
+        val state = com.example.ui.theme.GymBroThemeState(
+            preset = com.example.ui.theme.GymBroThemePreset.CUSTOM,
+            customColors = deepCustom
+        )
+        val active = state.activePalette
+        assertTrue(active.isLight)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF1D4ED8), active.primary)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFFFFFF), active.onPrimary)
+    }
+
+    @Test
+    fun `semVer comparator detects newer releases and validates GitHub repo slugs`() {
+        assertTrue(com.example.update.SemVerComparator.isNewerVersion("1.0", "1.1"))
+        assertTrue(com.example.update.SemVerComparator.isNewerVersion("1.0", "v1.0.1"))
+        assertTrue(com.example.update.SemVerComparator.isNewerVersion("1.2.0-beta.1", "v1.2.0"))
+        assertFalse(com.example.update.SemVerComparator.isNewerVersion("1.2.0", "v1.2.0"))
+        assertFalse(com.example.update.SemVerComparator.isNewerVersion("1.2.0", "v1.2.0-rc1"))
+        assertFalse(com.example.update.SemVerComparator.isNewerVersion("2.0.0", "v1.9.9"))
+        assertFalse(com.example.update.SemVerComparator.isNewerVersion("1.0", "invalid-tag"))
+
+        assertEquals(
+            "octocat/gymbro-android",
+            com.example.update.SemVerComparator.normalizeGitHubRepo("octocat/gymbro-android")
+        )
+        assertEquals(
+            "octocat/gymbro-android",
+            com.example.update.SemVerComparator.normalizeGitHubRepo("https://github.com/octocat/gymbro-android.git")
+        )
+        assertEquals(
+            null,
+            com.example.update.SemVerComparator.normalizeGitHubRepo("not a valid repo")
+        )
+        assertEquals(
+            null,
+            com.example.update.SemVerComparator.normalizeGitHubRepo("onlyowner")
+        )
+    }
+
+    @Test
+    fun `ai plan parser maps valid catalog exercises, clamps metrics, and deduplicates`() {
+        val catalog = ExerciseCatalogSeeder.buildDefaultExercises().map { it.toDomain() }
+        val sampleJson = """
+            {
+              "planName": "Onderrug-vriendelijke Upper",
+              "planGoal": "Borst & Rug zonder onderrugbelasting",
+              "rationale": "Selectie met stabiele ondersteuning.",
+              "exercises": [
+                {
+                  "exerciseId": "bench_press",
+                  "exerciseName": "Bench Press",
+                  "variation": "DUMBBELL",
+                  "sets": 4,
+                  "reps": 10,
+                  "suggestedWeightKg": 24.0,
+                  "restSeconds": 90,
+                  "note": "Schouderbladen samenknijpen"
+                },
+                {
+                  "exerciseId": "bench_press",
+                  "exerciseName": "Bench Press",
+                  "variation": "BARBELL",
+                  "sets": 3,
+                  "reps": 8,
+                  "restSeconds": 90
+                },
+                {
+                  "exerciseId": "unknown_id",
+                  "exerciseName": "Pull-Up / Lat Pulldown",
+                  "variation": "CABLE",
+                  "sets": 99,
+                  "reps": 12,
+                  "restSeconds": 10
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val preview = com.example.ai.AiPlanParser.parseGeneratedPlan(sampleJson, catalog)
+        assertEquals("Onderrug-vriendelijke Upper", preview.name)
+        assertEquals(2, preview.exercises.size)
+        assertEquals("bench_press", preview.exercises[0].exerciseId)
+        assertEquals(EquipmentVariation.DUMBBELL, preview.exercises[0].variation)
+        assertEquals(4, preview.exercises[0].sets)
+
+        // Second exercise matched by name with clamped bounds (sets max 10, rest min 30)
+        assertEquals("pull_up", preview.exercises[1].exerciseId)
+        assertEquals(10, preview.exercises[1].sets)
+        assertEquals(30, preview.exercises[1].restSeconds)
     }
 }

@@ -94,10 +94,10 @@ val GymBroShapes = Shapes(
 
 @Composable
 fun GymBroTheme(
-    themePreset: GymBroThemePreset = GymBroThemePreset.CYBER_VOLT,
+    themeState: GymBroThemeState = GymBroThemeState(),
     content: @Composable () -> Unit
 ) {
-    val palette = themePreset.palette
+    val palette = themeState.activePalette
     if (currentGymBroPalette != palette) {
         currentGymBroPalette = palette
     }

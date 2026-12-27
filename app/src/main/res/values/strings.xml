@@ -127,7 +127,63 @@
     <string name="cd_splash_screen">GymBro Cyber Titan startscherm</string>
 
     <string name="theme_section_title">Thema &amp; Uiterlijk</string>
-    <string name="theme_section_subtitle">Kies jouw favoriete kleurpalet — direct toegepast op de hele app</string>
+    <string name="theme_section_subtitle">Kies een kant-en-klaar thema of stel je eigen kleurencombinatie samen</string>
     <string name="theme_picker_title">Kies een GymBro-thema</string>
     <string name="cd_open_theme_picker">Thema wijzigen</string>
+    <string name="custom_theme_title">Eigen kleurenpalet</string>
+    <string name="custom_theme_subtitle">Kies jouw basisstijl en 3 eigen accentkleuren</string>
+    <string name="custom_theme_edit_button">Kleuren kiezen</string>
+    <string name="custom_theme_apply_button">Eigen thema toepassen</string>
+    <string name="custom_theme_base_label">Achtergrondstijl</string>
+    <string name="custom_theme_slot_primary">Primair</string>
+    <string name="custom_theme_slot_secondary">Secundair</string>
+    <string name="custom_theme_slot_tertiary">Gloed</string>
+    <string name="custom_theme_hex_label">Hex-kleurcode</string>
+    <string name="custom_theme_preview_label">Live voorbeeld</string>
+
+    <!-- In-App Updates via GitHub Releases -->
+    <string name="update_section_title">App-updates (GitHub Releases)</string>
+    <string name="update_section_subtitle">Controleer op nieuwe GymBro-versies en bekijk wat er nieuw is</string>
+    <string name="update_current_version">Huidige versie</string>
+    <string name="update_check_button">Zoek naar updates</string>
+    <string name="update_checking">Controleren…</string>
+    <string name="update_configure_repo_button">GitHub-repo instellen</string>
+    <string name="update_edit_repo_button">Repo wijzigen</string>
+    <string name="update_repo_dialog_title">GitHub-repository instellen</string>
+    <string name="update_repo_dialog_hint">Vul je GitHub-repository in als eigenaar/naam (bijv. jouwgebruiker/gymbro-android). GymBro controleert daar op nieuwe Releases.</string>
+    <string name="update_repo_label">Repository (eigenaar/repo)</string>
+    <string name="update_repo_placeholder">bijv. jouwgebruiker/gymbro-android</string>
+    <string name="update_repo_invalid">Gebruik het formaat eigenaar/repository (zonder spaties of https://)</string>
+    <string name="update_banner_title">Nieuwe versie v%1$s beschikbaar</string>
+    <string name="update_banner_cta">Bekijken</string>
+    <string name="update_sheet_title">Nieuwe versie beschikbaar</string>
+    <string name="update_whats_new">Wat is er nieuw?</string>
+    <string name="update_download_apk">Download nieuwste versie</string>
+    <string name="update_open_release">Bekijk op GitHub</string>
+    <string name="update_status_up_to_date">Up-to-date</string>
+    <string name="update_status_available">Update beschikbaar</string>
+    <string name="update_status_not_configured">Repo instellen</string>
+    <string name="cd_dismiss_update_banner">Update-melding sluiten</string>
+
+    <!-- GymBro AI Coach -->
+    <string name="ai_coach_fab_label">AI Coach</string>
+    <string name="cd_open_ai_coach">GymBro AI Coach openen</string>
+    <string name="ai_coach_title">GymBro AI Coach</string>
+    <string name="ai_coach_subtitle">Persoonlijke trainingscoach • kent jouw profiel &amp; schema\'s</string>
+    <string name="ai_coach_input_placeholder">Vraag over techniek, blessures, schema\'s…</string>
+    <string name="cd_ai_send">Bericht versturen</string>
+    <string name="cd_ai_reset">Nieuw gesprek starten</string>
+    <string name="cd_ai_close">AI Coach sluiten</string>
+    <string name="ai_quick_generate_plan">Schema genereren</string>
+    <string name="ai_quick_analyze_volume">Analyseer weekvolume</string>
+    <string name="ai_quick_injury_swaps">Veilige alternatieven</string>
+    <string name="ai_quick_form_tips">Techniek &amp; vorm-tips</string>
+    <string name="ai_plan_builder_title">AI Trainingsschema Generator</string>
+    <string name="ai_plan_builder_subtitle">Genereert een blessureveilig schema met oefeningen uit jouw GymBro-catalogus</string>
+    <string name="ai_plan_generate_cta">Genereer schema</string>
+    <string name="ai_plan_save_cta">Opslaan als nieuw schema</string>
+    <string name="ai_plan_saved_badge">Opgeslagen in Schema\'s</string>
+    <string name="ai_plan_open_cta">Open schema</string>
+    <string name="ai_retry_button">Opnieuw proberen</string>
+    <string name="ai_thinking_label">GymBro AI denkt mee…</string>
 </resources>

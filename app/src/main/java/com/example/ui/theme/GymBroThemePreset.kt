@@ -1,6 +1,9 @@
 package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 
 data class GymBroPalette(
     val background: Color,
@@ -27,6 +30,160 @@ data class GymBroPalette(
     val safeContainer: Color,
     val isLight: Boolean = false
 )
+
+enum class CustomThemeBase(
+    val displayName: String,
+    val isLight: Boolean,
+    val background: Color,
+    val backgroundElevated: Color,
+    val surfaceDark: Color,
+    val surfaceElevated: Color,
+    val surfaceHighlight: Color
+) {
+    OLED_BLACK(
+        displayName = "OLED Zwart",
+        isLight = false,
+        background = Color(0xFF000000),
+        backgroundElevated = Color(0xFF080A10),
+        surfaceDark = Color(0xFF10141E),
+        surfaceElevated = Color(0xFF181E2C),
+        surfaceHighlight = Color(0xFF232C3F)
+    ),
+    DEEP_MIDNIGHT(
+        displayName = "Diepblauw",
+        isLight = false,
+        background = Color(0xFF030816),
+        backgroundElevated = Color(0xFF081226),
+        surfaceDark = Color(0xFF0E1C36),
+        surfaceElevated = Color(0xFF15294C),
+        surfaceHighlight = Color(0xFF1E3966)
+    ),
+    SMOKED_OBSIDIAN(
+        displayName = "Obsidiaan",
+        isLight = false,
+        background = Color(0xFF0B0B10),
+        backgroundElevated = Color(0xFF13131C),
+        surfaceDark = Color(0xFF1B1B26),
+        surfaceElevated = Color(0xFF252534),
+        surfaceHighlight = Color(0xFF323245)
+    ),
+    LIGHT_FROST(
+        displayName = "Licht Glas",
+        isLight = true,
+        background = Color(0xFFF1F5FB),
+        backgroundElevated = Color(0xFFE6EDF7),
+        surfaceDark = Color(0xFFFFFFFF),
+        surfaceElevated = Color(0xFFF8FAFE),
+        surfaceHighlight = Color(0xFFE3ECF8)
+    );
+
+    companion object {
+        fun fromCode(code: String?): CustomThemeBase =
+            entries.firstOrNull { it.name == code } ?: OLED_BLACK
+    }
+}
+
+data class CustomThemeColors(
+    val baseStyle: CustomThemeBase = CustomThemeBase.OLED_BLACK,
+    val primaryArgb: Int = 0xFF00FF9D.toInt(),
+    val secondaryArgb: Int = 0xFF38BDF8.toInt(),
+    val tertiaryArgb: Int = 0xFFA855F7.toInt()
+) {
+    val primaryColor: Color get() = Color(primaryArgb)
+    val secondaryColor: Color get() = Color(secondaryArgb)
+    val tertiaryColor: Color get() = Color(tertiaryArgb)
+
+    fun toPalette(): GymBroPalette {
+        val primary = primaryColor
+        val secondary = secondaryColor
+        val tertiary = tertiaryColor
+        val onPrimary = if (primary.luminance() > 0.42f) Color(0xFF080A00) else Color(0xFFFFFFFF)
+
+        return if (baseStyle.isLight) {
+            GymBroPalette(
+                background = baseStyle.background,
+                backgroundElevated = baseStyle.backgroundElevated,
+                glassSurfaceDark = baseStyle.surfaceDark,
+                glassSurfaceElevated = baseStyle.surfaceElevated,
+                glassSurfaceHighlight = lerp(baseStyle.surfaceHighlight, primary, 0.12f),
+                primary = primary,
+                onPrimary = onPrimary,
+                secondary = secondary,
+                secondaryContainer = lerp(Color.White, secondary, 0.18f),
+                tertiary = tertiary,
+                tertiaryContainer = lerp(Color.White, tertiary, 0.18f),
+                onSurface = Color(0xFF0D1422),
+                onSurfaceVariant = Color(0xFF475569),
+                mutedText = Color(0xFF64748B),
+                glassBorderBright = Color(0x380D1422),
+                glassBorderSubtle = Color(0x180D1422),
+                danger = Color(0xFFD91E48),
+                dangerContainer = Color(0xFFFFE4EA),
+                warning = Color(0xFFD97706),
+                warningContainer = Color(0xFFFEF3C7),
+                safe = Color(0xFF059669),
+                safeContainer = Color(0xFFD1FAE5),
+                isLight = true
+            )
+        } else {
+            val tintedDark = lerp(baseStyle.surfaceDark, primary, 0.05f)
+            val tintedElevated = lerp(baseStyle.surfaceElevated, primary, 0.07f)
+            val tintedHighlight = lerp(baseStyle.surfaceHighlight, primary, 0.12f)
+            GymBroPalette(
+                background = baseStyle.background,
+                backgroundElevated = baseStyle.backgroundElevated,
+                glassSurfaceDark = tintedDark,
+                glassSurfaceElevated = tintedElevated,
+                glassSurfaceHighlight = tintedHighlight,
+                primary = primary,
+                onPrimary = onPrimary,
+                secondary = secondary,
+                secondaryContainer = lerp(baseStyle.background, secondary, 0.24f),
+                tertiary = tertiary,
+                tertiaryContainer = lerp(baseStyle.background, tertiary, 0.24f),
+                onSurface = Color(0xFFFFFFFF),
+                onSurfaceVariant = Color(0xFFB6C0D2),
+                mutedText = Color(0xFF758096),
+                glassBorderBright = Color(0x42FFFFFF),
+                glassBorderSubtle = Color(0x16FFFFFF),
+                danger = Color(0xFFFF2E63),
+                dangerContainer = Color(0xFF3E0A19),
+                warning = Color(0xFFFF9F1C),
+                warningContainer = Color(0xFF3D2404),
+                safe = Color(0xFF00E676),
+                safeContainer = Color(0xFF05331C),
+                isLight = false
+            )
+        }
+    }
+
+    companion object {
+        fun fromPreset(preset: GymBroThemePreset): CustomThemeColors {
+            val p = preset.palette
+            return CustomThemeColors(
+                baseStyle = if (p.isLight) CustomThemeBase.LIGHT_FROST else CustomThemeBase.OLED_BLACK,
+                primaryArgb = p.primary.toArgb(),
+                secondaryArgb = p.secondary.toArgb(),
+                tertiaryArgb = p.tertiary.toArgb()
+            )
+        }
+    }
+}
+
+data class GymBroThemeState(
+    val preset: GymBroThemePreset = GymBroThemePreset.CYBER_VOLT,
+    val customColors: CustomThemeColors = CustomThemeColors()
+) {
+    val activePalette: GymBroPalette
+        get() = if (preset == GymBroThemePreset.CUSTOM) {
+            customColors.toPalette()
+        } else {
+            preset.palette
+        }
+
+    val activeDisplayName: String
+        get() = preset.displayName
+}
 
 enum class GymBroThemePreset(
     val displayName: String,
@@ -218,9 +375,19 @@ enum class GymBroThemePreset(
             safeContainer = Color(0xFFD1FAE5),
             isLight = true
         )
+    ),
+
+    CUSTOM(
+        displayName = "Eigen palet",
+        subtitle = "Jouw zelfgekozen kleurencombinatie",
+        badgeLabel = "EIGEN",
+        palette = CustomThemeColors().toPalette()
     );
 
     companion object {
+        val builtInPresets: List<GymBroThemePreset>
+            get() = entries.filter { it != CUSTOM }
+
         fun fromCode(code: String?): GymBroThemePreset =
             entries.firstOrNull { it.name == code } ?: CYBER_VOLT
     }

@@ -8,6 +8,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ai.GymBroAiService
+import com.example.ai.configureAppCheck
 import com.example.data.local.GymBroDatabase
 import com.example.data.local.ThemePreferences
 import com.example.data.repository.GymBroRepository
@@ -15,17 +17,23 @@ import com.example.ui.GymBroApp
 import com.example.ui.GymBroViewModel
 import com.example.ui.theme.GymBroTheme
 import com.example.ui.theme.currentGymBroPalette
+import com.example.update.AppUpdateRepository
+import com.example.update.UpdatePreferences
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // STEP 1: Configure Firebase App Check with launch intent BEFORE UI, ViewModels, or Firebase calls
+        configureAppCheck(this, intent)
+
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
 
         val themePreferences = ThemePreferences(applicationContext)
-        currentGymBroPalette = themePreferences.loadTheme().palette
+        currentGymBroPalette = themePreferences.loadThemeState().activePalette
 
         val database = GymBroDatabase.getInstance(applicationContext)
         val repository = GymBroRepository(
@@ -34,13 +42,20 @@ class MainActivity : ComponentActivity() {
             userProfileDao = database.userProfileDao(),
             workoutLogDao = database.workoutLogDao()
         )
-        val viewModelFactory = GymBroViewModel.Factory(repository, themePreferences)
+        val updateRepository = AppUpdateRepository(UpdatePreferences(applicationContext))
+        val aiService = GymBroAiService()
+        val viewModelFactory = GymBroViewModel.Factory(
+            repository = repository,
+            themePreferences = themePreferences,
+            updateRepository = updateRepository,
+            aiService = aiService
+        )
 
         setContent {
             val gymBroViewModel: GymBroViewModel = viewModel(factory = viewModelFactory)
-            val selectedTheme by gymBroViewModel.selectedTheme.collectAsStateWithLifecycle()
+            val themeState by gymBroViewModel.themeState.collectAsStateWithLifecycle()
 
-            GymBroTheme(themePreset = selectedTheme) {
+            GymBroTheme(themeState = themeState) {
                 GymBroApp(viewModel = gymBroViewModel)
             }
         }

@@ -61,25 +61,33 @@ import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.LiquidGlassChip
 import com.example.ui.components.MetricStepper
 import com.example.ui.components.NeonPillBadge
+import com.example.ui.components.ProfileAppUpdatesCard
 import com.example.ui.components.ThemeSelectorCard
 import com.example.ui.components.formatWeight
 import com.example.ui.components.gymBroTextFieldColors
 import com.example.ui.theme.CyberCyan
 import com.example.ui.theme.ElectricIndigo
 import com.example.ui.theme.GymBroThemePreset
+import com.example.ui.theme.GymBroThemeState
 import com.example.ui.theme.HotCrimson
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.SafeEmerald
 import com.example.ui.theme.VoltLime
 import com.example.ui.theme.VoltLimeDark
+import com.example.update.UpdateUiState
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileScreen(
     profile: UserProfile,
-    selectedTheme: GymBroThemePreset,
+    themeState: GymBroThemeState,
+    updateState: UpdateUiState,
     onSelectTheme: (GymBroThemePreset) -> Unit,
+    onOpenCustomThemeBuilder: () -> Unit,
+    onCheckUpdates: () -> Unit,
+    onOpenRepoConfig: () -> Unit,
+    onOpenReleaseSheet: () -> Unit,
     onSaveProfile: (UserProfile) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -128,7 +136,7 @@ fun ProfileScreen(
                 .widthIn(max = 680.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(top = 12.dp, bottom = 36.dp),
+                .padding(top = 12.dp, bottom = 108.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Header
@@ -217,10 +225,11 @@ fun ProfileScreen(
                 }
             }
 
-            // 0. Theme Selector Card (instant live switching across 6 presets)
+            // 0. Theme Selector Card (instant live switching + custom color palette builder)
             ThemeSelectorCard(
-                selectedTheme = selectedTheme,
-                onSelectTheme = onSelectTheme
+                themeState = themeState,
+                onSelectTheme = onSelectTheme,
+                onOpenCustomBuilder = onOpenCustomThemeBuilder
             )
 
             // 1. Basics Card: Gender, Age, Weight
@@ -491,6 +500,14 @@ fun ProfileScreen(
                     fontWeight = FontWeight.Bold
                 )
             }
+
+            // 4. App Updates Card (GitHub Releases)
+            ProfileAppUpdatesCard(
+                updateState = updateState,
+                onCheckUpdates = onCheckUpdates,
+                onOpenRepoConfig = onOpenRepoConfig,
+                onOpenReleaseSheet = onOpenReleaseSheet
+            )
         }
     }
 }

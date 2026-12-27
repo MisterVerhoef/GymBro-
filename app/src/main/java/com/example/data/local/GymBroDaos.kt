@@ -26,6 +26,12 @@ interface ExerciseDao {
 
     @Query("DELETE FROM exercises WHERE id = :exerciseId AND isCustom = 1")
     suspend fun deleteCustomExercise(exerciseId: String)
+
+    @Query("SELECT * FROM exercises WHERE isCustom = 1")
+    suspend fun getCustomExercisesOnce(): List<ExerciseEntity>
+
+    @Query("DELETE FROM exercises WHERE isCustom = 1")
+    suspend fun deleteAllCustomExercises()
 }
 
 @Dao
@@ -33,11 +39,17 @@ interface WorkoutPlanDao {
     @Query("SELECT * FROM workout_plans ORDER BY updatedAt DESC")
     fun observeAllPlans(): Flow<List<WorkoutPlanEntity>>
 
+    @Query("SELECT * FROM workout_plans ORDER BY updatedAt DESC")
+    suspend fun getAllPlansOnce(): List<WorkoutPlanEntity>
+
     @Query("SELECT * FROM workout_plans WHERE id = :planId LIMIT 1")
     fun observePlanById(planId: Long): Flow<WorkoutPlanEntity?>
 
     @Query("SELECT * FROM workout_plan_exercises ORDER BY sortOrder ASC, id ASC")
     fun observeAllPlanExercises(): Flow<List<WorkoutPlanExerciseEntity>>
+
+    @Query("SELECT * FROM workout_plan_exercises ORDER BY sortOrder ASC, id ASC")
+    suspend fun getAllPlanExercisesOnce(): List<WorkoutPlanExerciseEntity>
 
     @Query("SELECT * FROM workout_plan_exercises WHERE planId = :planId ORDER BY sortOrder ASC, id ASC")
     fun observeExercisesForPlan(planId: Long): Flow<List<WorkoutPlanExerciseEntity>>
@@ -60,6 +72,9 @@ interface WorkoutPlanDao {
     @Query("DELETE FROM workout_plans WHERE id = :planId")
     suspend fun deletePlanById(planId: Long)
 
+    @Query("DELETE FROM workout_plans")
+    suspend fun deleteAllPlans()
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPlanExercise(item: WorkoutPlanExerciseEntity): Long
 
@@ -78,20 +93,29 @@ interface UserProfileDao {
     @Query("SELECT * FROM user_profile WHERE id = 1 LIMIT 1")
     fun observeProfile(): Flow<UserProfileEntity?>
 
+    @Query("SELECT * FROM user_profile WHERE id = 1 LIMIT 1")
+    suspend fun getProfileOnce(): UserProfileEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertProfile(profile: UserProfileEntity)
 }
 
 @Dao
 interface WorkoutLogDao {
-    @Query("SELECT * FROM workout_sessions ORDER BY completedAt DESC LIMIT 30")
+    @Query("SELECT * FROM workout_sessions ORDER BY completedAt DESC LIMIT 180")
     fun observeRecentSessions(): Flow<List<WorkoutSessionEntity>>
+
+    @Query("SELECT * FROM workout_sessions ORDER BY completedAt DESC")
+    suspend fun getAllSessionsOnce(): List<WorkoutSessionEntity>
 
     @Query("SELECT * FROM workout_set_logs WHERE exerciseId = :exerciseId ORDER BY completedAt ASC")
     fun observeSetLogsForExercise(exerciseId: String): Flow<List<WorkoutSetLogEntity>>
 
     @Query("SELECT * FROM workout_set_logs ORDER BY completedAt DESC")
     fun observeAllSetLogs(): Flow<List<WorkoutSetLogEntity>>
+
+    @Query("SELECT * FROM workout_set_logs ORDER BY completedAt ASC")
+    suspend fun getAllSetLogsOnce(): List<WorkoutSetLogEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSession(session: WorkoutSessionEntity): Long
@@ -101,4 +125,25 @@ interface WorkoutLogDao {
 
     @Query("DELETE FROM workout_sessions WHERE id = :sessionId")
     suspend fun deleteSessionById(sessionId: Long)
+
+    @Query("DELETE FROM workout_sessions")
+    suspend fun deleteAllSessions()
+}
+
+@Dao
+interface BodyWeightDao {
+    @Query("SELECT * FROM body_weight_logs ORDER BY recordedAt DESC LIMIT 120")
+    fun observeAllLogs(): Flow<List<BodyWeightLogEntity>>
+
+    @Query("SELECT * FROM body_weight_logs ORDER BY recordedAt ASC")
+    suspend fun getAllLogsOnce(): List<BodyWeightLogEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLog(log: BodyWeightLogEntity): Long
+
+    @Query("DELETE FROM body_weight_logs WHERE id = :id")
+    suspend fun deleteLogById(id: Long)
+
+    @Query("DELETE FROM body_weight_logs")
+    suspend fun deleteAllLogs()
 }

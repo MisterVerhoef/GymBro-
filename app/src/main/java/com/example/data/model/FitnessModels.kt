@@ -210,7 +210,9 @@ data class LoggedSetEntry(
     val setNumber: Int,
     val reps: Int,
     val weightKg: Double,
-    val completedAt: Long = System.currentTimeMillis()
+    val completedAt: Long = System.currentTimeMillis(),
+    val isWarmup: Boolean = false,
+    val rpe: Int? = null
 )
 
 data class WorkoutSessionSummary(
@@ -230,5 +232,30 @@ data class ExerciseProgressStats(
     val personalRecordKg: Double,
     val bestSetVolumeKg: Double,
     val totalLoggedSets: Int,
-    val historyPoints: List<LoggedSetEntry>
+    val historyPoints: List<LoggedSetEntry>,
+    val bestEstimated1RmKg: Double = 0.0
+)
+
+data class BodyWeightEntry(
+    val id: Long = 0L,
+    val weightKg: Double,
+    val note: String = "",
+    val recordedAt: Long = System.currentTimeMillis()
+)
+
+data class BrokenPrSummary(
+    val exerciseId: String,
+    val exerciseName: String,
+    val newWeightKg: Double,
+    val previousBestKg: Double,
+    val newEstimated1RmKg: Double
+)
+
+data class CompletedWorkoutReport(
+    val planName: String,
+    val durationSeconds: Int,
+    val workingSets: Int,
+    val warmupSets: Int,
+    val totalVolumeKg: Double,
+    val brokenPrs: List<BrokenPrSummary>
 )

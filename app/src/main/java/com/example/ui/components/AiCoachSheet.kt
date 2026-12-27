@@ -100,8 +100,8 @@ fun FloatingAiCoachButton(
 ) {
     Row(
         modifier = modifier
-            .shadow(12.dp, RoundedCornerShape(50))
-            .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+            .shadow(10.dp, RoundedCornerShape(50))
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(RoundedCornerShape(50))
             .background(
                 Brush.horizontalGradient(
@@ -112,7 +112,7 @@ fun FloatingAiCoachButton(
                 )
             )
             .border(
-                width = 1.5.dp,
+                width = 1.2.dp,
                 brush = Brush.horizontalGradient(
                     listOf(
                         CyberCyan.copy(alpha = 0.9f),
@@ -127,20 +127,20 @@ fun FloatingAiCoachButton(
                 onClick = onClick
             )
             .testTag("floating_ai_coach_button")
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (isBusy) {
             CircularProgressIndicator(
                 color = VoltLime,
                 strokeWidth = 2.dp,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(16.dp)
             )
         } else {
             Box(
                 modifier = Modifier
-                    .size(26.dp)
+                    .size(22.dp)
                     .clip(CircleShape)
                     .background(
                         Brush.linearGradient(listOf(VoltLime, CyberCyan))
@@ -151,13 +151,13 @@ fun FloatingAiCoachButton(
                     imageVector = Icons.Rounded.AutoAwesome,
                     contentDescription = stringResource(R.string.cd_open_ai_coach),
                     tint = VoltLimeDark,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(14.dp)
                 )
             }
         }
         Text(
             text = stringResource(R.string.ai_coach_fab_label),
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = PureWhite
         )

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -59,6 +60,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -86,7 +88,9 @@ import com.example.data.model.WorkoutPlanWithItems
 import com.example.ui.ActiveSetEntry
 import com.example.ui.ActiveWorkoutState
 import com.example.ui.GymBroAnalytics
+import com.example.ui.OverloadSuggestion
 import com.example.ui.RestTimerState
+import com.example.ui.components.BarbellPlateAnd1RmSheet
 import com.example.ui.components.DeletePlanConfirmDialog
 import com.example.ui.components.ExerciseConfigBottomSheet
 import com.example.ui.components.LiquidGlassCard
@@ -118,6 +122,7 @@ fun WorkoutPlanDetailScreen(
     userProfile: UserProfile,
     restTimerState: RestTimerState,
     activeWorkout: ActiveWorkoutState?,
+    overloadSuggestions: Map<String, OverloadSuggestion> = emptyMap(),
     onBack: () -> Unit,
     onUpdatePlan: (planId: Long, name: String, goal: String) -> Unit,
     onDuplicatePlan: (WorkoutPlanWithItems) -> Unit,
@@ -146,6 +151,11 @@ fun WorkoutPlanDetailScreen(
     onStartWorkout: (WorkoutPlanWithItems) -> Unit,
     onToggleActiveSet: (planItemId: Long, setNumber: Int) -> Unit,
     onUpdateActiveSet: (planItemId: Long, setNumber: Int, reps: Int, weightKg: Double) -> Unit,
+    onToggleWarmup: (planItemId: Long, setNumber: Int) -> Unit = { _, _ -> },
+    onSetRpe: (planItemId: Long, setNumber: Int, rpe: Int?) -> Unit = { _, _, _ -> },
+    onAddActiveSet: (planItemId: Long) -> Unit = {},
+    onRemoveActiveSet: (planItemId: Long, setNumber: Int) -> Unit = { _, _ -> },
+    onApplyOverload: (planItemId: Long, weightKg: Double, reps: Int) -> Unit = { _, _, _ -> },
     onFinishWorkout: () -> Unit,
     onCancelWorkout: () -> Unit,
     onStartRestTimer: (exerciseName: String, seconds: Int) -> Unit,
@@ -162,6 +172,7 @@ fun WorkoutPlanDetailScreen(
     var swappingItem by remember { mutableStateOf<WorkoutPlanItem?>(null) }
     var showExercisePicker by remember { mutableStateOf(false) }
     var pendingAddExercise by remember { mutableStateOf<Exercise?>(null) }
+    var plateCalcTarget by remember { mutableStateOf<Pair<Double, Int>?>(null) }
 
     if (plan == null) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -273,8 +284,8 @@ fun WorkoutPlanDetailScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 104.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 92.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Active Workout Live Session Banner
                 val activeSession = activeWorkout?.takeIf { it.planId == plan.id }
@@ -293,8 +304,8 @@ fun WorkoutPlanDetailScreen(
                     LiquidGlassCard(
                         modifier = Modifier.fillMaxWidth(),
                         accentColor = VoltLime,
-                        cornerRadius = 20.dp,
-                        contentPadding = PaddingValues(14.dp)
+                        cornerRadius = 16.dp,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -426,6 +437,7 @@ fun WorkoutPlanDetailScreen(
                 } else {
                     itemsIndexed(plan.items, key = { _, item -> item.id }) { index, item ->
                         val itemActiveSets = activeSession?.sets?.filter { it.planItemId == item.id }.orEmpty()
+                        val suggestion = overloadSuggestions[item.exercise.id]
                         PlanExerciseItemCard(
                             item = item,
                             index = index,
@@ -433,9 +445,22 @@ fun WorkoutPlanDetailScreen(
                             isPersonalInjury = userProfile.conflictsWithInjury(item.exercise),
                             isFocusMuscle = userProfile.matchesFocusMuscle(item.exercise),
                             activeSets = itemActiveSets,
+                            overloadSuggestion = suggestion,
                             onToggleActiveSet = { setNum -> onToggleActiveSet(item.id, setNum) },
                             onUpdateActiveSet = { setNum, reps, kg ->
                                 onUpdateActiveSet(item.id, setNum, reps, kg)
+                            },
+                            onToggleWarmup = { setNum -> onToggleWarmup(item.id, setNum) },
+                            onSetRpe = { setNum, rpe -> onSetRpe(item.id, setNum, rpe) },
+                            onAddActiveSet = { onAddActiveSet(item.id) },
+                            onRemoveActiveSet = { setNum -> onRemoveActiveSet(item.id, setNum) },
+                            onApplyOverload = { kg, reps -> onApplyOverload(item.id, kg, reps) },
+                            onOpenPlateCalc = {
+                                val topWeight = itemActiveSets.lastOrNull { !it.isWarmup }?.weightKg
+                                    ?: item.weightKg
+                                val topReps = itemActiveSets.lastOrNull { !it.isWarmup }?.reps
+                                    ?: item.reps
+                                plateCalcTarget = topWeight to topReps
                             },
                             onOpen3D = { onOpenExerciseDetail(item.exercise.id) },
                             onEdit = { editingItem = item },
@@ -587,6 +612,14 @@ fun WorkoutPlanDetailScreen(
                 onSwapPlanExercise(item, replacement)
                 swappingItem = null
             }
+        )
+    }
+
+    plateCalcTarget?.let { (weightKg, reps) ->
+        BarbellPlateAnd1RmSheet(
+            initialWeightKg = weightKg,
+            initialReps = reps,
+            onDismiss = { plateCalcTarget = null }
         )
     }
 
@@ -866,8 +899,15 @@ private fun PlanExerciseItemCard(
     isPersonalInjury: Boolean,
     isFocusMuscle: Boolean,
     activeSets: List<ActiveSetEntry>,
+    overloadSuggestion: OverloadSuggestion?,
     onToggleActiveSet: (setNumber: Int) -> Unit,
     onUpdateActiveSet: (setNumber: Int, reps: Int, weightKg: Double) -> Unit,
+    onToggleWarmup: (setNumber: Int) -> Unit,
+    onSetRpe: (setNumber: Int, rpe: Int?) -> Unit,
+    onAddActiveSet: () -> Unit,
+    onRemoveActiveSet: (setNumber: Int) -> Unit,
+    onApplyOverload: (weightKg: Double, reps: Int) -> Unit,
+    onOpenPlateCalc: () -> Unit,
     onOpen3D: () -> Unit,
     onEdit: () -> Unit,
     onSwapSafeAlternative: () -> Unit,
@@ -891,12 +931,12 @@ private fun PlanExerciseItemCard(
             .fillMaxWidth()
             .testTag("plan_item_${item.id}"),
         accentColor = accent,
-        cornerRadius = 22.dp,
-        contentPadding = PaddingValues(15.dp)
+        cornerRadius = 18.dp,
+        contentPadding = PaddingValues(12.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Header row: index + title + reorder/remove controls
             Row(
@@ -905,10 +945,10 @@ private fun PlanExerciseItemCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .background(VoltLime.copy(alpha = 0.16f))
-                        .border(1.dp, VoltLime.copy(alpha = 0.5f), RoundedCornerShape(10.dp)),
+                        .border(1.dp, VoltLime.copy(alpha = 0.5f), RoundedCornerShape(8.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -916,11 +956,11 @@ private fun PlanExerciseItemCard(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Bold,
                         color = VoltLime,
-                        fontSize = 13.sp
+                        fontSize = 12.sp
                     )
                 }
 
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
                 Column(
                     modifier = Modifier
@@ -930,21 +970,22 @@ private fun PlanExerciseItemCard(
                     Text(
                         text = item.exercise.name,
                         style = MaterialTheme.typography.titleMedium,
-                        color = PureWhite
+                        color = PureWhite,
+                        maxLines = 1
                     )
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = item.exercise.primaryMuscle.displayName,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelSmall,
                             color = CyberCyan
                         )
                         Text("•", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             text = item.selectedVariation.shortLabel,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelSmall,
                             color = VoltLime
                         )
                     }
@@ -953,9 +994,7 @@ private fun PlanExerciseItemCard(
                 if (index > 0) {
                     IconButton(
                         onClick = onMoveUp,
-                        modifier = Modifier
-                            .size(38.dp)
-                            .testTag("move_up_${item.id}")
+                        modifier = Modifier.testTag("move_up_${item.id}")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ArrowUpward,
@@ -968,9 +1007,7 @@ private fun PlanExerciseItemCard(
                 if (index < totalCount - 1) {
                     IconButton(
                         onClick = onMoveDown,
-                        modifier = Modifier
-                            .size(38.dp)
-                            .testTag("move_down_${item.id}")
+                        modifier = Modifier.testTag("move_down_${item.id}")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ArrowDownward,
@@ -982,9 +1019,7 @@ private fun PlanExerciseItemCard(
                 }
                 IconButton(
                     onClick = onRemove,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .testTag("remove_item_${item.id}")
+                    modifier = Modifier.testTag("remove_item_${item.id}")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
@@ -998,8 +1033,8 @@ private fun PlanExerciseItemCard(
             if (isPersonalInjury || isFocusMuscle || hasWarning) {
                 @OptIn(ExperimentalLayoutApi::class)
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     if (isPersonalInjury) {
                         NeonPillBadge(
@@ -1026,6 +1061,69 @@ private fun PlanExerciseItemCard(
                 }
             }
 
+            // Previous performance + Progressive Overload Suggestion strip
+            if (overloadSuggestion != null) {
+                val prevWeightStr = if (overloadSuggestion.previousWeightKg <= 0.0) {
+                    "BW"
+                } else {
+                    "${formatWeight(overloadSuggestion.previousWeightKg)} kg"
+                }
+                val rpePart = overloadSuggestion.previousRpe?.let { " • RPE $it" }.orEmpty()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(VoltLime.copy(alpha = 0.08f))
+                        .border(1.dp, VoltLime.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
+                        Text(
+                            text = "Vorige: $prevWeightStr × ${overloadSuggestion.previousReps}$rpePart",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 11.sp,
+                            color = PureWhite.copy(alpha = 0.85f)
+                        )
+                        Text(
+                            text = "Tip: ${overloadSuggestion.recommendationLabel}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = VoltLime
+                        )
+                    }
+
+                    if (activeSets.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(50))
+                                .background(VoltLime)
+                                .clickable {
+                                    onApplyOverload(
+                                        overloadSuggestion.suggestedWeightKg,
+                                        overloadSuggestion.suggestedReps
+                                    )
+                                }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                .testTag("apply_overload_${item.id}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Toepassen",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = VoltLimeDark
+                            )
+                        }
+                    }
+                }
+            }
+
             // Smart Safe-Alternative Swap button for injury conflicts or high overload exercises
             if (showSafeSwap) {
                 OutlinedButton(
@@ -1035,17 +1133,17 @@ private fun PlanExerciseItemCard(
                         containerColor = SafeEmerald.copy(alpha = 0.12f),
                         contentColor = SafeEmerald
                     ),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 44.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("swap_safe_${item.id}")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SwapHoriz,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
@@ -1062,10 +1160,41 @@ private fun PlanExerciseItemCard(
                     activeSets.forEach { setEntry ->
                         ActiveSetRow(
                             entry = setEntry,
+                            canRemove = activeSets.size > 1,
                             onToggleComplete = { onToggleActiveSet(setEntry.setNumber) },
                             onUpdateMetrics = { reps, kg ->
                                 onUpdateActiveSet(setEntry.setNumber, reps, kg)
-                            }
+                            },
+                            onToggleWarmup = { onToggleWarmup(setEntry.setNumber) },
+                            onSelectRpe = { rpe -> onSetRpe(setEntry.setNumber, rpe) },
+                            onRemove = { onRemoveActiveSet(setEntry.setNumber) }
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onAddActiveSet,
+                        border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.45f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = CyberCyan.copy(alpha = 0.08f),
+                            contentColor = CyberCyan
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("add_active_set_${item.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.workout_add_set),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
@@ -1074,10 +1203,10 @@ private fun PlanExerciseItemCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(OledBlack.copy(alpha = 0.45f))
-                        .border(1.dp, GlassBorderBright.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
-                        .padding(vertical = 10.dp, horizontal = 8.dp),
+                        .border(1.dp, GlassBorderBright.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                        .padding(vertical = 8.dp, horizontal = 6.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     MetricMiniColumn("SETS", "${item.sets}", VoltLime)
@@ -1091,47 +1220,68 @@ private fun PlanExerciseItemCard(
                 }
             }
 
-            // Action row: 3D view, Edit settings, Start Rest Timer
+            // Action row: 3D view, Edit settings, Plate/1RM calc, Start Rest Timer
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedButton(
                     onClick = onOpen3D,
                     shape = RoundedCornerShape(50),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 44.dp)
+                        .weight(0.85f)
+                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("item_3d_${item.id}")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.ViewInAr,
                         contentDescription = null,
                         tint = CyberCyan,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text("3D", color = CyberCyan, style = MaterialTheme.typography.labelLarge)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("3D", color = CyberCyan, style = MaterialTheme.typography.labelMedium)
                 }
 
                 OutlinedButton(
                     onClick = onEdit,
                     shape = RoundedCornerShape(50),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .defaultMinSize(minHeight = 44.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("item_edit_${item.id}")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Tune,
                         contentDescription = null,
                         tint = PureWhite,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text("Pas aan", color = PureWhite, style = MaterialTheme.typography.labelLarge)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Pas aan", color = PureWhite, style = MaterialTheme.typography.labelMedium)
+                }
+
+                OutlinedButton(
+                    onClick = onOpenPlateCalc,
+                    border = BorderStroke(1.dp, VoltLime.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(50),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .weight(0.95f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("item_plate_calc_${item.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Calculate,
+                        contentDescription = stringResource(R.string.plate_calc_title),
+                        tint = VoltLime,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("1RM", color = VoltLime, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 }
 
                 Button(
@@ -1141,19 +1291,19 @@ private fun PlanExerciseItemCard(
                         contentColor = CyberCyan
                     ),
                     shape = RoundedCornerShape(50),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     modifier = Modifier
-                        .weight(1.1f)
-                        .defaultMinSize(minHeight = 44.dp)
+                        .weight(0.95f)
+                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("item_rest_${item.id}")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Timer,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text("Rust", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Rust", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -1163,61 +1313,172 @@ private fun PlanExerciseItemCard(
 @Composable
 private fun ActiveSetRow(
     entry: ActiveSetEntry,
+    canRemove: Boolean,
     onToggleComplete: () -> Unit,
-    onUpdateMetrics: (reps: Int, weightKg: Double) -> Unit
+    onUpdateMetrics: (reps: Int, weightKg: Double) -> Unit,
+    onToggleWarmup: () -> Unit,
+    onSelectRpe: (Int?) -> Unit,
+    onRemove: () -> Unit
 ) {
-    val rowBg = if (entry.isCompleted) SafeEmerald.copy(alpha = 0.14f) else OledBlack.copy(alpha = 0.55f)
-    val rowBorder = if (entry.isCompleted) SafeEmerald.copy(alpha = 0.55f) else GlassBorderBright.copy(alpha = 0.16f)
+    val rowBg = when {
+        entry.isWarmup && entry.isCompleted -> SolarAmber.copy(alpha = 0.16f)
+        entry.isWarmup -> SolarAmber.copy(alpha = 0.08f)
+        entry.isCompleted -> SafeEmerald.copy(alpha = 0.14f)
+        else -> OledBlack.copy(alpha = 0.55f)
+    }
+    val rowBorder = when {
+        entry.isWarmup -> SolarAmber.copy(alpha = 0.50f)
+        entry.isCompleted -> SafeEmerald.copy(alpha = 0.55f)
+        else -> GlassBorderBright.copy(alpha = 0.16f)
+    }
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(rowBg)
-            .border(1.dp, rowBorder, RoundedCornerShape(14.dp))
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+            .border(1.dp, rowBorder, RoundedCornerShape(12.dp))
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Text(
-            text = stringResource(R.string.workout_set_label, entry.setNumber),
-            fontFamily = JetBrainsMonoFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
-            color = if (entry.isCompleted) SafeEmerald else VoltLime,
-            modifier = Modifier.width(42.dp)
-        )
-
-        // Weight stepper (-2.5 / +2.5 kg)
-        MiniStepperPill(
-            text = if (entry.weightKg == 0.0) "BW" else "${formatWeight(entry.weightKg)}kg",
-            textColor = PureWhite,
-            onMinus = { onUpdateMetrics(entry.reps, (entry.weightKg - 2.5).coerceAtLeast(0.0)) },
-            onPlus = { onUpdateMetrics(entry.reps, (entry.weightKg + 2.5).coerceAtMost(500.0)) },
-            modifier = Modifier.weight(1.15f)
-        )
-
-        // Reps stepper (-1 / +1)
-        MiniStepperPill(
-            text = "${entry.reps}x",
-            textColor = CyberCyan,
-            onMinus = { onUpdateMetrics((entry.reps - 1).coerceAtLeast(1), entry.weightKg) },
-            onPlus = { onUpdateMetrics((entry.reps + 1).coerceAtMost(100), entry.weightKg) },
-            modifier = Modifier.weight(0.95f)
-        )
-
-        IconButton(
-            onClick = onToggleComplete,
-            modifier = Modifier
-                .defaultMinSize(44.dp, 44.dp)
-                .testTag("toggle_set_${entry.planItemId}_${entry.setNumber}")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Icon(
-                imageVector = if (entry.isCompleted) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                contentDescription = stringResource(R.string.workout_set_label, entry.setNumber),
-                tint = if (entry.isCompleted) SafeEmerald else PureWhite.copy(alpha = 0.55f),
-                modifier = Modifier.size(26.dp)
+            // Set number / Warm-up W toggle badge
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(
+                        if (entry.isWarmup) SolarAmber.copy(alpha = 0.25f)
+                        else VoltLime.copy(alpha = 0.14f)
+                    )
+                    .border(
+                        1.dp,
+                        if (entry.isWarmup) SolarAmber else VoltLime.copy(alpha = 0.45f),
+                        RoundedCornerShape(8.dp)
+                    )
+                    .clickable(onClick = onToggleWarmup)
+                    .testTag("toggle_warmup_${entry.planItemId}_${entry.setNumber}"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (entry.isWarmup) "W" else "${entry.setNumber}",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    color = if (entry.isWarmup) SolarAmber else if (entry.isCompleted) SafeEmerald else VoltLime
+                )
+            }
+
+            // Weight stepper (-2.5 / +2.5 kg)
+            MiniStepperPill(
+                text = if (entry.weightKg == 0.0) "BW" else "${formatWeight(entry.weightKg)}kg",
+                textColor = PureWhite,
+                onMinus = { onUpdateMetrics(entry.reps, (entry.weightKg - 2.5).coerceAtLeast(0.0)) },
+                onPlus = { onUpdateMetrics(entry.reps, (entry.weightKg + 2.5).coerceAtMost(500.0)) },
+                modifier = Modifier.weight(1.15f)
             )
+
+            // Reps stepper (-1 / +1)
+            MiniStepperPill(
+                text = "${entry.reps}x",
+                textColor = CyberCyan,
+                onMinus = { onUpdateMetrics((entry.reps - 1).coerceAtLeast(1), entry.weightKg) },
+                onPlus = { onUpdateMetrics((entry.reps + 1).coerceAtMost(100), entry.weightKg) },
+                modifier = Modifier.weight(0.95f)
+            )
+
+            IconButton(
+                onClick = onToggleComplete,
+                modifier = Modifier.testTag("toggle_set_${entry.planItemId}_${entry.setNumber}")
+            ) {
+                Icon(
+                    imageVector = if (entry.isCompleted) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                    contentDescription = stringResource(R.string.workout_set_label, entry.setNumber),
+                    tint = if (entry.isCompleted) SafeEmerald else PureWhite.copy(alpha = 0.55f),
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+
+        // Compact secondary bar: Warmup tag hint + RPE selector (6-10) + Remove set button
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = if (entry.isWarmup) stringResource(R.string.workout_warmup_tag) else "RPE",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (entry.isWarmup) SolarAmber else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (!entry.isWarmup) {
+                    listOf(6, 7, 8, 9, 10).forEach { level ->
+                        val selected = entry.rpe == level
+                        val rpeColor = when (level) {
+                            6, 7 -> SafeEmerald
+                            8 -> CyberCyan
+                            9 -> SolarAmber
+                            else -> HotCrimson
+                        }
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    if (selected) rpeColor else GlassSurfaceDark.copy(alpha = 0.7f)
+                                )
+                                .border(
+                                    1.dp,
+                                    if (selected) rpeColor else GlassBorderBright.copy(alpha = 0.16f),
+                                    RoundedCornerShape(6.dp)
+                                )
+                                .clickable { onSelectRpe(if (selected) null else level) }
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .testTag("rpe_${entry.planItemId}_${entry.setNumber}_$level"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "$level",
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) PureOledBlack else PureWhite.copy(alpha = 0.78f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (canRemove) {
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(CircleShape)
+                        .clickable(onClick = onRemove)
+                        .padding(4.dp)
+                        .testTag("remove_active_set_${entry.planItemId}_${entry.setNumber}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Verwijder set",
+                        tint = HotCrimson.copy(alpha = 0.8f),
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
         }
     }
 }
@@ -1241,7 +1502,8 @@ private fun MiniStepperPill(
     ) {
         Box(
             modifier = Modifier
-                .size(28.dp)
+                .minimumInteractiveComponentSize()
+                .size(26.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onMinus),
             contentAlignment = Alignment.Center
@@ -1263,7 +1525,8 @@ private fun MiniStepperPill(
         )
         Box(
             modifier = Modifier
-                .size(28.dp)
+                .minimumInteractiveComponentSize()
+                .size(26.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onPlus),
             contentAlignment = Alignment.Center

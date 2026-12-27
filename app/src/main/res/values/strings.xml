@@ -186,4 +186,26 @@
     <string name="ai_plan_open_cta">Open schema</string>
     <string name="ai_retry_button">Opnieuw proberen</string>
     <string name="ai_thinking_label">GymBro AI denkt mee…</string>
+
+    <!-- Live Workout Power Tools, Heatmap, Bodyweight & Backup -->
+    <string name="plate_calc_title">Schijvencalculator &amp; 1RM</string>
+    <string name="plate_calc_bar_label">Stanggewicht</string>
+    <string name="plate_calc_per_side">Per kant op de stang</string>
+    <string name="plate_calc_1rm_title">Geschatte 1RM (Epley)</string>
+    <string name="workout_add_set">+ Set toevoegen</string>
+    <string name="workout_warmup_short">W</string>
+    <string name="workout_warmup_tag">Warm-up (geen PR)</string>
+    <string name="workout_summary_title">Workout Voltooid!</string>
+    <string name="workout_summary_new_prs">Nieuwe PR\'s verbroken</string>
+    <string name="workout_summary_ai_debrief">Vraag AI Coach debrief</string>
+    <string name="workout_summary_done">Sluiten</string>
+    <string name="heatmap_title">Trainingsreeks &amp; Activiteit</string>
+    <string name="heatmap_subtitle">Laatste 12 weken • elke groene cel is een afgeronde workout</string>
+    <string name="bodyweight_title">Lichaamsgewicht Logboek</string>
+    <string name="bodyweight_subtitle">Houd je gewichtstrend bij en synchroniseer met je profiel</string>
+    <string name="bodyweight_log_cta">Log gewicht</string>
+    <string name="backup_section_title">Back-up &amp; Herstel (JSON)</string>
+    <string name="backup_section_subtitle">Bewaar al je schema\'s, PR\'s, profiel, thema\'s en gewichtslijst veilig als lokaal JSON-bestand</string>
+    <string name="backup_export_cta">Exporteer JSON</string>
+    <string name="backup_restore_cta">Herstel JSON</string>
 </resources>

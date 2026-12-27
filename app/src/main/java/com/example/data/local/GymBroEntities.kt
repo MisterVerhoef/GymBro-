@@ -5,6 +5,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.data.model.AnimationMotionType
+import com.example.data.model.BodyWeightEntry
 import com.example.data.model.EquipmentVariation
 import com.example.data.model.Exercise
 import com.example.data.model.ExerciseVariationInfo
@@ -215,7 +216,20 @@ data class WorkoutSetLogEntity(
     val setNumber: Int,
     val reps: Int,
     val weightKg: Double,
-    val completedAt: Long
+    val completedAt: Long,
+    val isWarmup: Boolean = false,
+    val rpe: Int? = null
+)
+
+@Entity(
+    tableName = "body_weight_logs",
+    indices = [Index("recordedAt")]
+)
+data class BodyWeightLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val weightKg: Double,
+    val note: String = "",
+    val recordedAt: Long
 )
 
 fun WorkoutSessionEntity.toDomain(): WorkoutSessionSummary = WorkoutSessionSummary(
@@ -237,5 +251,21 @@ fun WorkoutSetLogEntity.toDomain(): LoggedSetEntry = LoggedSetEntry(
     setNumber = setNumber,
     reps = reps,
     weightKg = weightKg,
-    completedAt = completedAt
+    completedAt = completedAt,
+    isWarmup = isWarmup,
+    rpe = rpe
+)
+
+fun BodyWeightLogEntity.toDomain(): BodyWeightEntry = BodyWeightEntry(
+    id = id,
+    weightKg = weightKg,
+    note = note,
+    recordedAt = recordedAt
+)
+
+fun BodyWeightEntry.toEntity(): BodyWeightLogEntity = BodyWeightLogEntity(
+    id = id,
+    weightKg = weightKg.coerceIn(30.0, 250.0),
+    note = note.trim(),
+    recordedAt = recordedAt
 )

@@ -1,5 +1,9 @@
 package com.example.data.repository
 
+import com.example.data.backup.GymBroBackupSerializer
+import com.example.data.backup.GymBroBackupSnapshot
+import com.example.data.local.BodyWeightDao
+import com.example.data.local.BodyWeightLogEntity
 import com.example.data.local.ExerciseCatalogSeeder
 import com.example.data.local.ExerciseDao
 import com.example.data.local.UserProfileDao
@@ -11,6 +15,7 @@ import com.example.data.local.WorkoutSessionEntity
 import com.example.data.local.WorkoutSetLogEntity
 import com.example.data.local.toDomain
 import com.example.data.local.toEntity
+import com.example.data.model.BodyWeightEntry
 import com.example.data.model.EquipmentVariation
 import com.example.data.model.Exercise
 import com.example.data.model.ExerciseProgressStats
@@ -19,6 +24,8 @@ import com.example.data.model.UserProfile
 import com.example.data.model.WorkoutPlanItem
 import com.example.data.model.WorkoutPlanWithItems
 import com.example.data.model.WorkoutSessionSummary
+import com.example.ui.GymBroAnalytics
+import com.example.ui.theme.GymBroThemeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -31,7 +38,8 @@ class GymBroRepository(
     private val exerciseDao: ExerciseDao,
     private val workoutPlanDao: WorkoutPlanDao,
     private val userProfileDao: UserProfileDao,
-    private val workoutLogDao: WorkoutLogDao
+    private val workoutLogDao: WorkoutLogDao,
+    private val bodyWeightDao: BodyWeightDao
 ) {
     private val seedMutex = Mutex()
 
@@ -41,16 +49,27 @@ class GymBroRepository(
     val recentSessions: Flow<List<WorkoutSessionSummary>> = workoutLogDao.observeRecentSessions()
         .map { list -> list.map { it.toDomain() } }
 
+    val allSetLogs: Flow<List<LoggedSetEntry>> = workoutLogDao.observeAllSetLogs()
+        .map { list -> list.map { it.toDomain() } }
+
+    val bodyWeightLogs: Flow<List<BodyWeightEntry>> = bodyWeightDao.observeAllLogs()
+        .map { list -> list.map { it.toDomain() } }
+
     fun observeExerciseProgress(exerciseId: String): Flow<ExerciseProgressStats> =
         workoutLogDao.observeSetLogsForExercise(exerciseId).map { entities ->
             val logs = entities.map { it.toDomain() }
-            val prKg = logs.maxOfOrNull { it.weightKg } ?: 0.0
-            val bestVol = logs.maxOfOrNull { it.weightKg * it.reps } ?: 0.0
+            val workingLogs = logs.filter { !it.isWarmup }.ifEmpty { logs }
+            val prKg = workingLogs.maxOfOrNull { it.weightKg } ?: 0.0
+            val bestVol = workingLogs.maxOfOrNull { it.weightKg * it.reps } ?: 0.0
+            val best1Rm = workingLogs.maxOfOrNull {
+                GymBroAnalytics.calculateEstimated1Rm(it.weightKg, it.reps)
+            } ?: 0.0
             ExerciseProgressStats(
                 personalRecordKg = prKg,
                 bestSetVolumeKg = bestVol,
-                totalLoggedSets = logs.size,
-                historyPoints = logs
+                totalLoggedSets = workingLogs.size,
+                historyPoints = workingLogs,
+                bestEstimated1RmKg = best1Rm
             )
         }
 
@@ -448,7 +467,8 @@ class GymBroRepository(
         completedSets: List<LoggedSetEntry>
     ): Long = withContext(Dispatchers.IO) {
         val completedAt = System.currentTimeMillis()
-        val totalVolume = completedSets.sumOf { set ->
+        val workingSets = completedSets.filter { !it.isWarmup }
+        val totalVolume = workingSets.sumOf { set ->
             val effectiveKg = if (set.weightKg > 0.0) set.weightKg else 0.0
             effectiveKg * set.reps
         }
@@ -459,7 +479,7 @@ class GymBroRepository(
                 startedAt = startedAt,
                 completedAt = completedAt,
                 totalVolumeKg = totalVolume,
-                totalCompletedSets = completedSets.size
+                totalCompletedSets = workingSets.size.coerceAtLeast(completedSets.size)
             )
         )
         val entities = completedSets.map { entry ->
@@ -471,7 +491,9 @@ class GymBroRepository(
                 setNumber = entry.setNumber,
                 reps = entry.reps,
                 weightKg = entry.weightKg,
-                completedAt = entry.completedAt
+                completedAt = entry.completedAt,
+                isWarmup = entry.isWarmup,
+                rpe = entry.rpe
             )
         }
         workoutLogDao.insertSetLogs(entities)
@@ -480,5 +502,138 @@ class GymBroRepository(
 
     suspend fun deleteWorkoutSession(sessionId: Long) = withContext(Dispatchers.IO) {
         workoutLogDao.deleteSessionById(sessionId)
+    }
+
+    suspend fun addBodyWeightEntry(weightKg: Double, note: String = "") = withContext(Dispatchers.IO) {
+        val clamped = weightKg.coerceIn(30.0, 250.0)
+        bodyWeightDao.insertLog(
+            BodyWeightLogEntity(
+                weightKg = clamped,
+                note = note.trim(),
+                recordedAt = System.currentTimeMillis()
+            )
+        )
+        // Keep current profile weight synced with latest weigh-in
+        val existingProfile = userProfileDao.getProfileOnce()
+        if (existingProfile != null) {
+            userProfileDao.upsertProfile(
+                existingProfile.copy(
+                    weightKg = clamped,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    suspend fun deleteBodyWeightEntry(id: Long) = withContext(Dispatchers.IO) {
+        bodyWeightDao.deleteLogById(id)
+    }
+
+    suspend fun exportBackupJson(themeState: GymBroThemeState): String = withContext(Dispatchers.IO) {
+        val snapshot = GymBroBackupSnapshot(
+            schemaVersion = 1,
+            exportedAt = System.currentTimeMillis(),
+            userProfile = userProfileDao.getProfileOnce(),
+            customExercises = exerciseDao.getCustomExercisesOnce(),
+            plans = GymBroBackupSerializer.buildPlanDtos(
+                plans = workoutPlanDao.getAllPlansOnce(),
+                allItems = workoutPlanDao.getAllPlanExercisesOnce()
+            ),
+            sessions = GymBroBackupSerializer.buildSessionDtos(
+                sessions = workoutLogDao.getAllSessionsOnce(),
+                allLogs = workoutLogDao.getAllSetLogsOnce()
+            ),
+            bodyWeightLogs = GymBroBackupSerializer.buildBodyWeightDtos(
+                bodyWeightDao.getAllLogsOnce()
+            ),
+            theme = GymBroBackupSerializer.buildThemeDto(themeState)
+        )
+        GymBroBackupSerializer.toJson(snapshot)
+    }
+
+    suspend fun restoreBackupJson(rawJson: String): GymBroThemeState? = withContext(Dispatchers.IO) {
+        val snapshot = GymBroBackupSerializer.fromJson(rawJson)
+
+        // Ensure default catalog stays intact while replacing user custom exercises cleanly
+        if (exerciseDao.getExerciseCount() == 0) {
+            exerciseDao.insertAll(ExerciseCatalogSeeder.buildDefaultExercises())
+        }
+        exerciseDao.deleteAllCustomExercises()
+        if (snapshot.customExercises.isNotEmpty()) {
+            exerciseDao.insertAll(snapshot.customExercises.map { it.copy(isCustom = true) })
+        }
+
+        snapshot.userProfile?.let { profile ->
+            userProfileDao.upsertProfile(profile.copy(id = 1))
+        }
+
+        workoutPlanDao.deleteAllPlans()
+        snapshot.plans.forEach { planDto ->
+            val newPlanId = workoutPlanDao.insertPlan(
+                WorkoutPlanEntity(
+                    name = planDto.name,
+                    goal = planDto.goal,
+                    updatedAt = planDto.updatedAt
+                )
+            )
+            planDto.items.forEachIndexed { idx, itemDto ->
+                workoutPlanDao.insertPlanExercise(
+                    WorkoutPlanExerciseEntity(
+                        planId = newPlanId,
+                        exerciseId = itemDto.exerciseId,
+                        selectedVariation = itemDto.selectedVariation,
+                        sets = itemDto.sets.coerceIn(1, 20),
+                        reps = itemDto.reps.coerceIn(1, 100),
+                        weightKg = itemDto.weightKg.coerceIn(0.0, 500.0),
+                        restSeconds = itemDto.restSeconds.coerceIn(15, 600),
+                        sortOrder = idx
+                    )
+                )
+            }
+        }
+
+        workoutLogDao.deleteAllSessions()
+        snapshot.sessions.forEach { sessionDto ->
+            val newSessionId = workoutLogDao.insertSession(
+                WorkoutSessionEntity(
+                    planId = sessionDto.planId,
+                    planName = sessionDto.planName,
+                    startedAt = sessionDto.startedAt,
+                    completedAt = sessionDto.completedAt,
+                    totalVolumeKg = sessionDto.totalVolumeKg,
+                    totalCompletedSets = sessionDto.totalCompletedSets
+                )
+            )
+            val setEntities = sessionDto.setLogs.map { logDto ->
+                WorkoutSetLogEntity(
+                    sessionId = newSessionId,
+                    exerciseId = logDto.exerciseId,
+                    exerciseName = logDto.exerciseName,
+                    variation = logDto.variation,
+                    setNumber = logDto.setNumber,
+                    reps = logDto.reps,
+                    weightKg = logDto.weightKg,
+                    completedAt = logDto.completedAt,
+                    isWarmup = logDto.isWarmup,
+                    rpe = logDto.rpe
+                )
+            }
+            if (setEntities.isNotEmpty()) {
+                workoutLogDao.insertSetLogs(setEntities)
+            }
+        }
+
+        bodyWeightDao.deleteAllLogs()
+        snapshot.bodyWeightLogs.forEach { bw ->
+            bodyWeightDao.insertLog(
+                BodyWeightLogEntity(
+                    weightKg = bw.weightKg.coerceIn(30.0, 250.0),
+                    note = bw.note,
+                    recordedAt = bw.recordedAt
+                )
+            )
+        }
+
+        snapshot.theme?.let { GymBroBackupSerializer.restoreThemeState(it) }
     }
 }

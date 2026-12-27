@@ -53,10 +53,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.model.BodyWeightEntry
 import com.example.data.model.Gender
 import com.example.data.model.MuscleGroup
 import com.example.data.model.OverloadZone
 import com.example.data.model.UserProfile
+import com.example.ui.components.BackupRestoreCard
+import com.example.ui.components.BodyWeightTrackerCard
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.LiquidGlassChip
 import com.example.ui.components.MetricStepper
@@ -83,6 +86,11 @@ fun ProfileScreen(
     profile: UserProfile,
     themeState: GymBroThemeState,
     updateState: UpdateUiState,
+    bodyWeightLogs: List<BodyWeightEntry> = emptyList(),
+    onLogBodyWeight: (Double, String) -> Unit = { _, _ -> },
+    onDeleteBodyWeight: (Long) -> Unit = {},
+    onExportBackup: () -> Unit = {},
+    onRestoreBackup: () -> Unit = {},
     onSelectTheme: (GymBroThemePreset) -> Unit,
     onOpenCustomThemeBuilder: () -> Unit,
     onCheckUpdates: () -> Unit,
@@ -135,15 +143,16 @@ fun ProfileScreen(
                 .fillMaxSize()
                 .widthIn(max = 680.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(top = 12.dp, bottom = 108.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 14.dp)
+                .padding(top = 8.dp, bottom = 92.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Header
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            // Compact Header
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = stringResource(R.string.profile_title),
-                    style = MaterialTheme.typography.headlineLarge,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
                     color = PureWhite
                 )
                 Text(
@@ -157,8 +166,8 @@ fun ProfileScreen(
             LiquidGlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 accentColor = if (injuredZones.isNotEmpty()) HotCrimson else VoltLime,
-                cornerRadius = 24.dp,
-                contentPadding = PaddingValues(16.dp)
+                cornerRadius = 18.dp,
+                contentPadding = PaddingValues(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -230,6 +239,14 @@ fun ProfileScreen(
                 themeState = themeState,
                 onSelectTheme = onSelectTheme,
                 onOpenCustomBuilder = onOpenCustomThemeBuilder
+            )
+
+            // 0.5 Bodyweight Log & OLED Trend Chart
+            BodyWeightTrackerCard(
+                currentProfileWeightKg = weightKg,
+                entries = bodyWeightLogs,
+                onLogWeight = onLogBodyWeight,
+                onDeleteEntry = onDeleteBodyWeight
             )
 
             // 1. Basics Card: Gender, Age, Weight
@@ -501,7 +518,13 @@ fun ProfileScreen(
                 )
             }
 
-            // 4. App Updates Card (GitHub Releases)
+            // 4. Local-First JSON Backup & Restore (SAF)
+            BackupRestoreCard(
+                onExportJson = onExportBackup,
+                onRestoreJson = onRestoreBackup
+            )
+
+            // 5. App Updates Card (GitHub Releases)
             ProfileAppUpdatesCard(
                 updateState = updateState,
                 onCheckUpdates = onCheckUpdates,

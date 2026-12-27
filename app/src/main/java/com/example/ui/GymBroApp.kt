@@ -58,6 +58,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -75,8 +77,12 @@ import com.example.ui.components.FloatingAiCoachButton
 import com.example.ui.components.GitHubRepoConfigDialog
 import com.example.ui.components.GymBroSplashOverlay
 import com.example.ui.components.OledGlassBackdrop
+import com.example.ui.components.PostWorkoutSummarySheet
 import com.example.ui.components.ThemeSelectorBottomSheet
 import com.example.ui.components.UpdateReleaseDetailSheet
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.example.ui.screens.ExerciseCatalogScreen
 import com.example.ui.screens.ExerciseDetailScreen
 import com.example.ui.screens.ProfileScreen
@@ -151,6 +157,10 @@ fun GymBroApp(viewModel: GymBroViewModel) {
     val recentSessions by viewModel.recentSessions.collectAsStateWithLifecycle()
     val weeklyMuscleVolumes by viewModel.weeklyMuscleVolumes.collectAsStateWithLifecycle()
     val activeWorkout by viewModel.activeWorkout.collectAsStateWithLifecycle()
+    val overloadSuggestions by viewModel.overloadSuggestions.collectAsStateWithLifecycle()
+    val workoutConsistency by viewModel.workoutConsistency.collectAsStateWithLifecycle()
+    val bodyWeightLogs by viewModel.bodyWeightLogs.collectAsStateWithLifecycle()
+    val completedWorkoutReport by viewModel.completedWorkoutReport.collectAsStateWithLifecycle()
     val themeState by viewModel.themeState.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val aiCoachState by viewModel.aiCoachState.collectAsStateWithLifecycle()
@@ -160,6 +170,22 @@ fun GymBroApp(viewModel: GymBroViewModel) {
     var showAiCoachSheet by remember { mutableStateOf(false) }
     var showUpdateReleaseSheet by remember { mutableStateOf(false) }
     var showRepoConfigDialog by remember { mutableStateOf(false) }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportBackupToUri(context.contentResolver, uri)
+        }
+    }
+
+    val restoreBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.restoreBackupFromUri(context.contentResolver, uri)
+        }
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(snackbarMessage) {
@@ -276,6 +302,7 @@ fun GymBroApp(viewModel: GymBroViewModel) {
                                 totalExercisesInDb = allExercises.size,
                                 weeklyVolumes = weeklyMuscleVolumes,
                                 recentSessions = recentSessions,
+                                workoutConsistency = workoutConsistency,
                                 onOpenPlan = { planId ->
                                     navController.navigate("plan_detail/$planId")
                                 },
@@ -321,6 +348,18 @@ fun GymBroApp(viewModel: GymBroViewModel) {
                                 profile = userProfile,
                                 themeState = themeState,
                                 updateState = updateState,
+                                bodyWeightLogs = bodyWeightLogs,
+                                onLogBodyWeight = viewModel::addBodyWeightEntry,
+                                onDeleteBodyWeight = viewModel::deleteBodyWeightEntry,
+                                onExportBackup = {
+                                    val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                                    exportBackupLauncher.launch("gymbro_backup_$stamp.json")
+                                },
+                                onRestoreBackup = {
+                                    restoreBackupLauncher.launch(
+                                        arrayOf("application/json", "text/plain", "*/*")
+                                    )
+                                },
                                 onSelectTheme = viewModel::selectTheme,
                                 onOpenCustomThemeBuilder = { showCustomThemeBuilder = true },
                                 onCheckUpdates = { viewModel.checkForUpdates(silent = false) },
@@ -344,6 +383,7 @@ fun GymBroApp(viewModel: GymBroViewModel) {
                                 userProfile = userProfile,
                                 restTimerState = restTimer,
                                 activeWorkout = activeWorkout,
+                                overloadSuggestions = overloadSuggestions,
                                 onBack = { navController.popBackStack() },
                                 onUpdatePlan = viewModel::updatePlan,
                                 onDuplicatePlan = viewModel::duplicatePlan,
@@ -359,6 +399,11 @@ fun GymBroApp(viewModel: GymBroViewModel) {
                                 onStartWorkout = viewModel::startWorkout,
                                 onToggleActiveSet = viewModel::toggleActiveSetCompleted,
                                 onUpdateActiveSet = viewModel::updateActiveSetMetrics,
+                                onToggleWarmup = viewModel::toggleActiveSetWarmup,
+                                onSetRpe = viewModel::setActiveSetRpe,
+                                onAddActiveSet = viewModel::addActiveSet,
+                                onRemoveActiveSet = viewModel::removeActiveSet,
+                                onApplyOverload = viewModel::applyOverloadSuggestionToActiveExercise,
                                 onFinishWorkout = viewModel::finishActiveWorkout,
                                 onCancelWorkout = viewModel::cancelActiveWorkout,
                                 onStartRestTimer = viewModel::startRestTimer,
@@ -422,7 +467,7 @@ fun GymBroApp(viewModel: GymBroViewModel) {
                                 onClick = { showAiCoachSheet = true },
                                 modifier = Modifier
                                     .align(fabAlignment)
-                                    .padding(horizontal = 16.dp, vertical = 16.dp)
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
                             )
                         }
                     }
@@ -498,6 +543,30 @@ fun GymBroApp(viewModel: GymBroViewModel) {
                 onSave = viewModel::saveUpdateRepoSlug
             )
         }
+
+        val workoutReport = completedWorkoutReport
+        if (workoutReport != null) {
+            PostWorkoutSummarySheet(
+                report = workoutReport,
+                onAskAiDebrief = {
+                    val prSummary = if (workoutReport.brokenPrs.isEmpty()) {
+                        "geen nieuwe PR's"
+                    } else {
+                        workoutReport.brokenPrs.joinToString(", ") {
+                            "${it.exerciseName} (${it.newWeightKg} kg)"
+                        }
+                    }
+                    val debriefPrompt = "Ik heb net '${workoutReport.planName}' afgerond: " +
+                        "${workoutReport.workingSets} werksets, ${workoutReport.totalVolumeKg.toInt()} kg volume, " +
+                        "${(workoutReport.durationSeconds / 60).coerceAtLeast(1)} minuten, PR's: $prSummary. " +
+                        "Geef een korte nabespreking en concrete tip voor de volgende keer!"
+                    viewModel.dismissCompletedWorkoutReport()
+                    showAiCoachSheet = true
+                    viewModel.sendAiCoachMessage(debriefPrompt)
+                },
+                onDismiss = viewModel::dismissCompletedWorkoutReport
+            )
+        }
     }
 }
 
@@ -515,7 +584,7 @@ private fun LiquidGlassBottomBar(
                 )
             )
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -541,8 +610,8 @@ private fun LiquidGlassBottomBar(
                     ),
                     RoundedCornerShape(50)
                 )
-                .padding(5.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             topDestinations.forEach { dest ->
@@ -559,7 +628,7 @@ private fun LiquidGlassBottomBar(
                             indication = ripple(color = VoltLime),
                             onClick = { onSelectRoute(dest.route) }
                         )
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -567,7 +636,7 @@ private fun LiquidGlassBottomBar(
                         imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
                         contentDescription = stringResource(dest.labelRes),
                         tint = if (selected) VoltLimeDark else PureWhite.copy(alpha = 0.75f),
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(5.dp))
                     Text(

@@ -23,6 +23,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -35,11 +37,12 @@ import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.ui.draw.shadow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,12 +65,14 @@ import com.example.data.model.MuscleGroup
 import com.example.data.model.WorkoutPlanWithItems
 import com.example.data.model.WorkoutSessionSummary
 import com.example.ui.MuscleVolumeSummary
+import com.example.ui.WorkoutConsistencySummary
 import com.example.ui.components.DeletePlanConfirmDialog
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.NeonPillBadge
 import com.example.ui.components.PlanEditorDialog
 import com.example.ui.components.RecentWorkoutsCard
 import com.example.ui.components.WeeklyMuscleVolumeCard
+import com.example.ui.components.WorkoutStreakHeatmapCard
 import com.example.ui.theme.CyberCyan
 import com.example.ui.theme.GlassBorderBright
 import com.example.ui.theme.HotCrimson
@@ -86,6 +91,13 @@ fun WorkoutPlansScreen(
     totalExercisesInDb: Int,
     weeklyVolumes: List<MuscleVolumeSummary>,
     recentSessions: List<WorkoutSessionSummary>,
+    workoutConsistency: WorkoutConsistencySummary = WorkoutConsistencySummary(
+        currentDayStreak = 0,
+        activeWeeksStreak = 0,
+        workoutsLast7Days = 0,
+        totalWorkouts = 0,
+        heatmapDays = emptyList()
+    ),
     onOpenPlan: (Long) -> Unit,
     onCreatePlan: (name: String, goal: String, onCreated: (Long) -> Unit) -> Unit,
     onUpdatePlan: (planId: Long, name: String, goal: String) -> Unit,
@@ -109,10 +121,10 @@ fun WorkoutPlansScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 88.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Liquid Glass Hero Banner
+            // Compact Liquid Glass Hero Banner
             item(key = "hero_header") {
                 GymBroHeroHeader(
                     planCount = plans.size,
@@ -126,13 +138,14 @@ fun WorkoutPlansScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp),
+                        .padding(top = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = stringResource(R.string.plans_title),
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
                         color = PureWhite
                     )
                     NeonPillBadge(
@@ -210,6 +223,12 @@ fun WorkoutPlansScreen(
                 }
             }
 
+            if (workoutConsistency.heatmapDays.isNotEmpty()) {
+                item(key = "workout_streak_heatmap") {
+                    WorkoutStreakHeatmapCard(consistency = workoutConsistency)
+                }
+            }
+
             if (weeklyVolumes.isNotEmpty()) {
                 item(key = "weekly_volume_balance") {
                     WeeklyMuscleVolumeCard(
@@ -227,24 +246,38 @@ fun WorkoutPlansScreen(
             }
         }
 
-        // High-contrast Electric Volt FAB
-        ExtendedFloatingActionButton(
-            onClick = { showCreateDialog = true },
-            containerColor = VoltLime,
-            contentColor = VoltLimeDark,
-            shape = RoundedCornerShape(50),
-            icon = { Icon(imageVector = Icons.Rounded.Add, contentDescription = null) },
-            text = {
-                Text(
-                    text = stringResource(R.string.plans_new_button),
-                    fontWeight = FontWeight.Bold
-                )
-            },
+        // Sleek compact Electric Volt pill FAB (48dp accessible touch height, less screen bulk)
+        Row(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 20.dp)
+                .padding(end = 14.dp, bottom = 12.dp)
+                .shadow(10.dp, RoundedCornerShape(50))
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .clip(RoundedCornerShape(50))
+                .background(VoltLime)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(color = VoltLimeDark),
+                    onClick = { showCreateDialog = true }
+                )
                 .testTag("create_plan_fab")
-        )
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = null,
+                tint = VoltLimeDark,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = stringResource(R.string.plans_new_button),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = VoltLimeDark
+            )
+        }
     }
 
     if (showCreateDialog) {
@@ -295,8 +328,8 @@ private fun GymBroHeroHeader(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(178.dp)
-            .clip(RoundedCornerShape(26.dp))
+            .height(120.dp)
+            .clip(RoundedCornerShape(20.dp))
             .border(
                 1.dp,
                 Brush.linearGradient(
@@ -306,7 +339,7 @@ private fun GymBroHeroHeader(
                         CyberCyan.copy(alpha = 0.45f)
                     )
                 ),
-                RoundedCornerShape(26.dp)
+                RoundedCornerShape(20.dp)
             )
     ) {
         Image(
@@ -321,8 +354,8 @@ private fun GymBroHeroHeader(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            PureOledBlack.copy(alpha = 0.42f),
-                            PureOledBlack.copy(alpha = 0.72f),
+                            PureOledBlack.copy(alpha = 0.48f),
+                            PureOledBlack.copy(alpha = 0.78f),
                             PureOledBlack.copy(alpha = 0.94f)
                         )
                     )
@@ -332,7 +365,7 @@ private fun GymBroHeroHeader(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(18.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -343,18 +376,20 @@ private fun GymBroHeroHeader(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "GYM",
-                        style = MaterialTheme.typography.displaySmall,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.ExtraBold,
                         color = PureStageWhite
                     )
                     Text(
                         text = "BRO",
-                        style = MaterialTheme.typography.displaySmall,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.ExtraBold,
                         color = VoltLime
                     )
                 }
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     NeonPillBadge(
@@ -365,20 +400,23 @@ private fun GymBroHeroHeader(
                     )
                     IconButton(
                         onClick = onOpenThemePicker,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .defaultMinSize(48.dp, 48.dp)
-                            .clip(CircleShape)
-                            .background(PureStageWhite.copy(alpha = 0.14f))
-                            .border(1.dp, VoltLime.copy(alpha = 0.55f), CircleShape)
-                            .testTag("hero_theme_picker_button")
+                        modifier = Modifier.testTag("hero_theme_picker_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Palette,
-                            contentDescription = stringResource(R.string.cd_open_theme_picker),
-                            tint = VoltLime,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(PureStageWhite.copy(alpha = 0.14f))
+                                .border(1.dp, VoltLime.copy(alpha = 0.55f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Palette,
+                                contentDescription = stringResource(R.string.cd_open_theme_picker),
+                                tint = VoltLime,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -386,20 +424,12 @@ private fun GymBroHeroHeader(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.plans_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = PureStageWhite.copy(alpha = 0.85f)
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        HeroMiniStat(value = planCount.toString(), label = "Schema's", color = VoltLime)
-                        HeroMiniStat(value = "3D", label = "Spiermodel", color = CyberCyan)
-                        HeroMiniStat(value = "100%", label = "Offline", color = PureStageWhite)
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    HeroMiniStat(value = planCount.toString(), label = "Schema's", color = VoltLime)
+                    HeroMiniStat(value = "3D", label = "Spiermodel", color = CyberCyan)
+                    HeroMiniStat(value = "100%", label = "Offline", color = PureStageWhite)
                 }
 
                 Button(
@@ -409,14 +439,15 @@ private fun GymBroHeroHeader(
                         contentColor = PureStageWhite
                     ),
                     shape = RoundedCornerShape(50),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 44.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("hero_explore_exercises")
                 ) {
                     Text(
                         text = "Catalogus",
-                        style = MaterialTheme.typography.labelLarge
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
@@ -431,12 +462,13 @@ private fun HeroMiniStat(value: String, label: String, color: Color) {
             text = value,
             fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 16.sp,
+            fontSize = 14.sp,
             color = color
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
+            fontSize = 10.sp,
             color = PureStageWhite.copy(alpha = 0.72f)
         )
     }
@@ -458,89 +490,81 @@ private fun WorkoutPlanGlassCard(
             .fillMaxWidth()
             .testTag("plan_card_${plan.id}"),
         accentColor = accent,
-        cornerRadius = 22.dp,
-        contentPadding = PaddingValues(16.dp),
+        cornerRadius = 18.dp,
+        contentPadding = PaddingValues(12.dp),
         onClick = onClick
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = plan.name,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = PureWhite
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = PureWhite,
+                        maxLines = 1
                     )
                     if (plan.goal.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = plan.goal,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
                         )
                     }
                 }
 
-                Row {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = onDuplicate,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .defaultMinSize(48.dp, 48.dp)
-                            .testTag("duplicate_plan_${plan.id}")
+                        modifier = Modifier.testTag("duplicate_plan_${plan.id}")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ContentCopy,
                             contentDescription = stringResource(R.string.cd_duplicate_plan),
                             tint = VoltLime,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     IconButton(
                         onClick = onEdit,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .defaultMinSize(48.dp, 48.dp)
-                            .testTag("edit_plan_${plan.id}")
+                        modifier = Modifier.testTag("edit_plan_${plan.id}")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Edit,
                             contentDescription = stringResource(R.string.cd_edit_plan),
                             tint = CyberCyan,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     IconButton(
                         onClick = onDelete,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .defaultMinSize(48.dp, 48.dp)
-                            .testTag("delete_plan_${plan.id}")
+                        modifier = Modifier.testTag("delete_plan_${plan.id}")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
                             contentDescription = stringResource(R.string.cd_delete_plan),
                             tint = HotCrimson,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
             }
 
-            // Metrics row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
+            // Compact combined metrics + muscle badges row
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 NeonPillBadge(
-                    text = "${plan.items.size} oefeningen",
+                    text = "${plan.items.size} oef",
                     accentColor = VoltLime
                 )
                 NeonPillBadge(
@@ -548,35 +572,30 @@ private fun WorkoutPlanGlassCard(
                     accentColor = CyberCyan
                 )
                 if (plan.estimatedMinutes > 0) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 2.dp)
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.Schedule,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(13.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
                         Text(
-                            text = "~${plan.estimatedMinutes} min",
+                            text = "~${plan.estimatedMinutes}m",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
-            }
-
-            if (plan.targetedMuscles.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    plan.targetedMuscles.forEach { muscle ->
-                        NeonPillBadge(
-                            text = muscle.displayName,
-                            accentColor = muscle.accentColor
-                        )
-                    }
+                plan.targetedMuscles.forEach { muscle ->
+                    NeonPillBadge(
+                        text = muscle.displayName,
+                        accentColor = muscle.accentColor
+                    )
                 }
             }
 

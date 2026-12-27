@@ -100,10 +100,10 @@ fun ExerciseProgressChartCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(OledBlack.copy(alpha = 0.45f))
-                        .border(1.dp, GlassBorderBright.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
-                        .padding(vertical = 10.dp, horizontal = 8.dp),
+                        .border(1.dp, GlassBorderBright.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                        .padding(vertical = 8.dp, horizontal = 6.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     ProgressStatPill(
@@ -111,6 +111,13 @@ fun ExerciseProgressChartCard(
                         value = if (stats.personalRecordKg == 0.0) "BW" else "${formatWeight(stats.personalRecordKg)} kg",
                         color = VoltLime
                     )
+                    if (stats.bestEstimated1RmKg > 0.0) {
+                        ProgressStatPill(
+                            label = "e1RM",
+                            value = "${formatWeight(stats.bestEstimated1RmKg)} kg",
+                            color = SafeEmerald
+                        )
+                    }
                     ProgressStatPill(
                         label = stringResource(R.string.progress_best_vol_label),
                         value = "${stats.bestSetVolumeKg.toInt()} kg",
@@ -233,10 +240,10 @@ fun WeeklyMuscleVolumeCard(
             .fillMaxWidth()
             .testTag("weekly_volume_balance_card"),
         accentColor = if (hasUnderloadedFocus) SolarAmber else CyberCyan,
-        cornerRadius = 22.dp,
-        contentPadding = PaddingValues(16.dp)
+        cornerRadius = 18.dp,
+        contentPadding = PaddingValues(12.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -247,12 +254,13 @@ fun WeeklyMuscleVolumeCard(
                         imageVector = Icons.Rounded.BarChart,
                         contentDescription = null,
                         tint = CyberCyan,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = stringResource(R.string.volume_balance_title),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
                         color = PureWhite
                     )
                 }
@@ -260,13 +268,13 @@ fun WeeklyMuscleVolumeCard(
                     imageVector = Icons.AutoMirrored.Rounded.TrendingUp,
                     contentDescription = null,
                     tint = VoltLime,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
 
             Text(
                 text = stringResource(R.string.volume_balance_subtitle),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
@@ -278,7 +286,7 @@ fun WeeklyMuscleVolumeCard(
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 volumes.forEach { item ->
                     val barColor = when {
                         item.isFocusMuscle && item.needsMoreVolume -> SolarAmber
@@ -289,11 +297,11 @@ fun WeeklyMuscleVolumeCard(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .clickable { onSelectMuscle(item.muscle) }
                             .testTag("volume_row_${item.muscle.name}")
-                            .padding(vertical = 4.dp, horizontal = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                            .padding(vertical = 2.dp, horizontal = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -360,10 +368,10 @@ fun RecentWorkoutsCard(
             .fillMaxWidth()
             .testTag("recent_workouts_card"),
         accentColor = VoltLime,
-        cornerRadius = 22.dp,
-        contentPadding = PaddingValues(16.dp)
+        cornerRadius = 18.dp,
+        contentPadding = PaddingValues(12.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -374,12 +382,13 @@ fun RecentWorkoutsCard(
                         imageVector = Icons.Rounded.History,
                         contentDescription = null,
                         tint = VoltLime,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = stringResource(R.string.workout_history_title),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
                         color = PureWhite
                     )
                 }
@@ -400,10 +409,10 @@ fun RecentWorkoutsCard(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(OledBlack.copy(alpha = 0.45f))
-                            .border(1.dp, GlassBorderBright.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .border(1.dp, GlassBorderBright.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                            .padding(start = 10.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {

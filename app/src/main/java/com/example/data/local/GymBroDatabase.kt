@@ -14,9 +14,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WorkoutPlanExerciseEntity::class,
         UserProfileEntity::class,
         WorkoutSessionEntity::class,
-        WorkoutSetLogEntity::class
+        WorkoutSetLogEntity::class,
+        BodyWeightLogEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class GymBroDatabase : RoomDatabase() {
@@ -24,6 +25,7 @@ abstract class GymBroDatabase : RoomDatabase() {
     abstract fun workoutPlanDao(): WorkoutPlanDao
     abstract fun userProfileDao(): UserProfileDao
     abstract fun workoutLogDao(): WorkoutLogDao
+    abstract fun bodyWeightDao(): BodyWeightDao
 
     companion object {
         @Volatile
@@ -86,6 +88,24 @@ abstract class GymBroDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `workout_set_logs` ADD COLUMN `isWarmup` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `workout_set_logs` ADD COLUMN `rpe` INTEGER")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `body_weight_logs` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `weightKg` REAL NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `recordedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_body_weight_logs_recordedAt` ON `body_weight_logs` (`recordedAt`)")
+            }
+        }
+
         fun getInstance(context: Context): GymBroDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -93,7 +113,7 @@ abstract class GymBroDatabase : RoomDatabase() {
                     GymBroDatabase::class.java,
                     "gymbro_local.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }

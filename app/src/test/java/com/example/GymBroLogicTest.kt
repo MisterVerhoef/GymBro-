@@ -341,4 +341,173 @@ class GymBroLogicTest {
         assertEquals(10, preview.exercises[1].sets)
         assertEquals(30, preview.exercises[1].restSeconds)
     }
+
+    @Test
+    fun `estimated 1RM and barbell plate calculator compute accurate metric values`() {
+        assertEquals(100.0, GymBroAnalytics.calculateEstimated1Rm(100.0, 1), 0.01)
+        assertEquals(120.0, GymBroAnalytics.calculateEstimated1Rm(100.0, 6), 0.05)
+        assertEquals(0.0, GymBroAnalytics.calculateEstimated1Rm(0.0, 10), 0.01)
+
+        val plates100 = GymBroAnalytics.calculateBarbellPlates(targetWeightKg = 100.0, barWeightKg = 20.0)
+        assertEquals(listOf(25.0, 15.0), plates100.platesPerSide)
+        assertEquals(100.0, plates100.achievedWeightKg, 0.01)
+
+        val plates625 = GymBroAnalytics.calculateBarbellPlates(targetWeightKg = 62.5, barWeightKg = 20.0)
+        assertEquals(listOf(20.0, 1.25), plates625.platesPerSide)
+        assertEquals(62.5, plates625.achievedWeightKg, 0.01)
+    }
+
+    @Test
+    fun `progressive overload suggestion ignores warmups and reacts to RPE`() {
+        val easyLogs = listOf(
+            com.example.data.model.LoggedSetEntry(
+                id = 1L, sessionId = 10L, exerciseId = "bench_press", exerciseName = "Bench Press",
+                variation = EquipmentVariation.BARBELL,
+                setNumber = 1, reps = 10, weightKg = 40.0, completedAt = 1_000L, isWarmup = true, rpe = null
+            ),
+            com.example.data.model.LoggedSetEntry(
+                id = 2L, sessionId = 10L, exerciseId = "bench_press", exerciseName = "Bench Press",
+                variation = EquipmentVariation.BARBELL,
+                setNumber = 2, reps = 8, weightKg = 80.0, completedAt = 2_000L, isWarmup = false, rpe = 7
+            )
+        )
+        val easySuggestion = GymBroAnalytics.computeOverloadSuggestion(easyLogs)
+        assertTrue(easySuggestion != null)
+        assertEquals(80.0, easySuggestion!!.previousWeightKg, 0.01)
+        assertEquals(82.5, easySuggestion.suggestedWeightKg, 0.01)
+
+        val hardLogs = listOf(
+            com.example.data.model.LoggedSetEntry(
+                id = 3L, sessionId = 11L, exerciseId = "bench_press", exerciseName = "Bench Press",
+                variation = EquipmentVariation.BARBELL,
+                setNumber = 1, reps = 8, weightKg = 80.0, completedAt = 3_000L, isWarmup = false, rpe = 9
+            )
+        )
+        val hardSuggestion = GymBroAnalytics.computeOverloadSuggestion(hardLogs)
+        assertEquals(80.0, hardSuggestion!!.suggestedWeightKg, 0.01)
+        assertEquals(8, hardSuggestion.suggestedReps)
+    }
+
+    @Test
+    fun `detectBrokenPrs catches new weight records and excludes warmups`() {
+        val history = listOf(
+            com.example.data.model.LoggedSetEntry(
+                id = 1L, sessionId = 1L, exerciseId = "squat", exerciseName = "Back Squat",
+                variation = EquipmentVariation.BARBELL,
+                setNumber = 1, reps = 5, weightKg = 100.0, completedAt = 1_000L, isWarmup = false
+            )
+        )
+        val today = listOf(
+            com.example.data.model.LoggedSetEntry(
+                id = 2L, sessionId = 2L, exerciseId = "squat", exerciseName = "Back Squat",
+                variation = EquipmentVariation.BARBELL,
+                setNumber = 1, reps = 5, weightKg = 105.0, completedAt = 5_000L, isWarmup = false
+            ),
+            com.example.data.model.LoggedSetEntry(
+                id = 3L, sessionId = 2L, exerciseId = "bench_press", exerciseName = "Bench Press",
+                variation = EquipmentVariation.BARBELL,
+                setNumber = 1, reps = 10, weightKg = 60.0, completedAt = 5_000L, isWarmup = true
+            )
+        )
+
+        val broken = GymBroAnalytics.detectBrokenPrs(today, history)
+        assertEquals(1, broken.size)
+        assertEquals("squat", broken.first().exerciseId)
+        assertEquals(105.0, broken.first().newWeightKg, 0.01)
+        assertEquals(100.0, broken.first().previousBestKg, 0.01)
+    }
+
+    @Test
+    fun `workout consistency builds 84-day heatmap and counts streaks accurately`() {
+        val dayMs = 24L * 60L * 60L * 1000L
+        val now = 1_750_000_000_000L
+        val sessions = listOf(
+            com.example.data.model.WorkoutSessionSummary(1L, 1L, "Push", now - 2_700_000L, now, 5000.0, 12),
+            com.example.data.model.WorkoutSessionSummary(2L, 2L, "Pull", now - dayMs - 2_400_000L, now - dayMs, 4200.0, 10),
+            com.example.data.model.WorkoutSessionSummary(3L, 3L, "Legs", now - 2 * dayMs - 3_000_000L, now - 2 * dayMs, 6500.0, 14)
+        )
+
+        val summary = GymBroAnalytics.computeWorkoutConsistency(sessions, nowMillis = now, totalDays = 84)
+        assertEquals(84, summary.heatmapDays.size)
+        assertEquals(3, summary.totalWorkouts)
+        assertEquals(3, summary.currentDayStreak)
+        assertTrue(summary.activeWeeksStreak >= 1)
+        assertTrue(summary.heatmapDays.last().isToday)
+        assertEquals(1, summary.heatmapDays.last().workoutCount)
+    }
+
+    @Test
+    fun `backup JSON serializer roundtrips snapshot cleanly`() {
+        val snapshot = com.example.data.backup.GymBroBackupSnapshot(
+            schemaVersion = 1,
+            exportedAt = 123_456_789L,
+            userProfile = UserProfile(
+                gender = Gender.MALE,
+                age = 29,
+                weightKg = 82.5,
+                injuredZones = setOf(OverloadZone.LOWER_BACK),
+                injuryNotes = "Let op onderrug",
+                focusMuscles = setOf(MuscleGroup.CHEST, MuscleGroup.BACK),
+                isConfigured = true
+            ).toEntity(),
+            bodyWeightLogs = listOf(
+                com.example.data.backup.BackupBodyWeightDto(weightKg = 82.5, note = "Ochtend", recordedAt = 123_456_000L)
+            ),
+            plans = listOf(
+                com.example.data.backup.BackupPlanDto(
+                    name = "Push Day",
+                    goal = "Kracht",
+                    updatedAt = 123_456_000L,
+                    items = listOf(
+                        com.example.data.backup.BackupPlanItemDto(
+                            exerciseId = "bench_press",
+                            selectedVariation = "BARBELL",
+                            sets = 4,
+                            reps = 8,
+                            weightKg = 80.0,
+                            restSeconds = 120,
+                            sortOrder = 0
+                        )
+                    )
+                )
+            ),
+            sessions = listOf(
+                com.example.data.backup.BackupSessionDto(
+                    planId = 1L,
+                    planName = "Push Day",
+                    startedAt = 123_453_300L,
+                    completedAt = 123_456_000L,
+                    totalVolumeKg = 2560.0,
+                    totalCompletedSets = 4,
+                    setLogs = listOf(
+                        com.example.data.backup.BackupSetLogDto(
+                            exerciseId = "bench_press",
+                            exerciseName = "Bench Press",
+                            variation = "BARBELL",
+                            setNumber = 1,
+                            reps = 8,
+                            weightKg = 80.0,
+                            completedAt = 123_456_000L,
+                            isWarmup = false,
+                            rpe = 8
+                        )
+                    )
+                )
+            ),
+            theme = com.example.data.backup.BackupThemeDto(
+                presetName = "CYBER_VOLT",
+                customBaseName = "OLED_BLACK",
+                primaryArgb = 0xFFD9FF00.toInt(),
+                secondaryArgb = 0xFF00E5FF.toInt(),
+                tertiaryArgb = 0xFF6C63FF.toInt()
+            )
+        )
+
+        val json = com.example.data.backup.GymBroBackupSerializer.toJson(snapshot)
+        val restored = com.example.data.backup.GymBroBackupSerializer.fromJson(json)
+        assertEquals("Push Day", restored.plans.first().name)
+        assertEquals(82.5, restored.bodyWeightLogs.first().weightKg, 0.01)
+        assertEquals(8, restored.sessions.first().setLogs.first().rpe)
+        assertEquals("CYBER_VOLT", restored.theme?.presetName)
+    }
 }

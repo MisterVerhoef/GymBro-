@@ -1,5 +1,7 @@
 package com.example.ui
 
+import android.content.ContentResolver
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -10,6 +12,8 @@ import com.example.ai.AiPlanRequest
 import com.example.ai.GeneratedPlanPreview
 import com.example.ai.GymBroAiService
 import com.example.data.local.ThemePreferences
+import com.example.data.model.BodyWeightEntry
+import com.example.data.model.CompletedWorkoutReport
 import com.example.data.model.EquipmentVariation
 import com.example.data.model.Exercise
 import com.example.data.model.ExerciseProgressStats
@@ -28,6 +32,7 @@ import com.example.update.AppUpdateRepository
 import com.example.update.UpdateStatus
 import com.example.update.UpdateUiState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -37,9 +42,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class RestTimerState(
     val isVisible: Boolean = false,
@@ -65,7 +72,9 @@ data class ActiveSetEntry(
     val reps: Int,
     val weightKg: Double,
     val restSeconds: Int,
-    val isCompleted: Boolean = false
+    val isCompleted: Boolean = false,
+    val isWarmup: Boolean = false,
+    val rpe: Int? = null
 )
 
 data class ActiveWorkoutState(
@@ -78,7 +87,7 @@ data class ActiveWorkoutState(
     val completedCount: Int get() = sets.count { it.isCompleted }
     val totalCount: Int get() = sets.size
     val totalCompletedVolumeKg: Double
-        get() = sets.filter { it.isCompleted }.sumOf { it.weightKg * it.reps }
+        get() = sets.filter { it.isCompleted && !it.isWarmup }.sumOf { it.weightKg * it.reps }
     val progress: Float
         get() = if (totalCount == 0) 0f else (completedCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f)
 }
@@ -113,6 +122,9 @@ class GymBroViewModel(
 
     private val _activeWorkout = MutableStateFlow<ActiveWorkoutState?>(null)
     val activeWorkout: StateFlow<ActiveWorkoutState?> = _activeWorkout.asStateFlow()
+
+    private val _completedWorkoutReport = MutableStateFlow<CompletedWorkoutReport?>(null)
+    val completedWorkoutReport: StateFlow<CompletedWorkoutReport?> = _completedWorkoutReport.asStateFlow()
 
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
@@ -158,6 +170,28 @@ class GymBroViewModel(
 
     val recentSessions: StateFlow<List<WorkoutSessionSummary>> = repository.recentSessions
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allSetLogs: StateFlow<List<LoggedSetEntry>> = repository.allSetLogs
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val bodyWeightLogs: StateFlow<List<BodyWeightEntry>> = repository.bodyWeightLogs
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val overloadSuggestions: StateFlow<Map<String, OverloadSuggestion>> = allSetLogs
+        .map { logs ->
+            logs.groupBy { it.exerciseId }.mapNotNull { (exerciseId, exLogs) ->
+                GymBroAnalytics.computeOverloadSuggestion(exLogs)?.let { exerciseId to it }
+            }.toMap()
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val workoutConsistency: StateFlow<WorkoutConsistencySummary> = recentSessions
+        .map { sessions -> GymBroAnalytics.computeWorkoutConsistency(sessions) }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            GymBroAnalytics.computeWorkoutConsistency(emptyList())
+        )
 
     val weeklyMuscleVolumes: StateFlow<List<MuscleVolumeSummary>> = combine(
         workoutPlans,
@@ -441,6 +475,82 @@ class GymBroViewModel(
         _activeWorkout.value = current.copy(sets = updatedSets)
     }
 
+    fun toggleActiveSetWarmup(planItemId: Long, setNumber: Int) {
+        val current = _activeWorkout.value ?: return
+        val updatedSets = current.sets.map { entry ->
+            if (entry.planItemId == planItemId && entry.setNumber == setNumber) {
+                entry.copy(isWarmup = !entry.isWarmup)
+            } else {
+                entry
+            }
+        }
+        _activeWorkout.value = current.copy(sets = updatedSets)
+    }
+
+    fun setActiveSetRpe(planItemId: Long, setNumber: Int, rpe: Int?) {
+        val current = _activeWorkout.value ?: return
+        val clamped = rpe?.coerceIn(6, 10)
+        val updatedSets = current.sets.map { entry ->
+            if (entry.planItemId == planItemId && entry.setNumber == setNumber) {
+                entry.copy(rpe = if (entry.rpe == clamped) null else clamped)
+            } else {
+                entry
+            }
+        }
+        _activeWorkout.value = current.copy(sets = updatedSets)
+    }
+
+    fun addActiveSet(planItemId: Long) {
+        val current = _activeWorkout.value ?: return
+        val existingForExercise = current.sets.filter { it.planItemId == planItemId }
+        val template = existingForExercise.lastOrNull() ?: return
+        val nextSetNumber = (existingForExercise.maxOfOrNull { it.setNumber } ?: 0) + 1
+        val newSet = template.copy(
+            setNumber = nextSetNumber,
+            isCompleted = false,
+            isWarmup = false,
+            rpe = null
+        )
+        val lastIdx = current.sets.indexOfLast { it.planItemId == planItemId }
+        val updated = current.sets.toMutableList().apply {
+            add(lastIdx + 1, newSet)
+        }
+        _activeWorkout.value = current.copy(sets = updated)
+    }
+
+    fun removeActiveSet(planItemId: Long, setNumber: Int) {
+        val current = _activeWorkout.value ?: return
+        val countForItem = current.sets.count { it.planItemId == planItemId }
+        if (countForItem <= 1) return
+        val filtered = current.sets.filterNot { it.planItemId == planItemId && it.setNumber == setNumber }
+        var runningSetNo = 0
+        val renumbered = filtered.map { entry ->
+            if (entry.planItemId == planItemId) {
+                runningSetNo++
+                entry.copy(setNumber = runningSetNo)
+            } else {
+                entry
+            }
+        }
+        _activeWorkout.value = current.copy(sets = renumbered)
+    }
+
+    fun applyOverloadSuggestionToActiveExercise(planItemId: Long, suggestedWeightKg: Double, suggestedReps: Int) {
+        val current = _activeWorkout.value ?: return
+        val updated = current.sets.map { entry ->
+            if (entry.planItemId == planItemId && !entry.isCompleted && !entry.isWarmup) {
+                entry.copy(
+                    weightKg = suggestedWeightKg.coerceIn(0.0, 500.0),
+                    reps = suggestedReps.coerceIn(1, 100)
+                )
+            } else {
+                entry
+            }
+        }
+        _activeWorkout.value = current.copy(sets = updated)
+        _snackbarMessage.value = "Overload-doel toegepast op openstaande sets"
+    }
+
     fun finishActiveWorkout() {
         val session = _activeWorkout.value ?: return
         val completed = session.sets.filter { it.isCompleted }
@@ -458,9 +568,24 @@ class GymBroViewModel(
                 setNumber = it.setNumber,
                 reps = it.reps,
                 weightKg = it.weightKg,
-                completedAt = now
+                completedAt = now,
+                isWarmup = it.isWarmup,
+                rpe = it.rpe
             )
         }
+        val historicalLogs = allSetLogs.value
+        val brokenPrs = GymBroAnalytics.detectBrokenPrs(entries, historicalLogs)
+        val workingSetsCount = entries.count { !it.isWarmup }
+        val warmupSetsCount = entries.count { it.isWarmup }
+        val report = CompletedWorkoutReport(
+            planName = session.planName,
+            durationSeconds = session.elapsedSeconds,
+            workingSets = workingSetsCount,
+            warmupSets = warmupSetsCount,
+            totalVolumeKg = session.totalCompletedVolumeKg,
+            brokenPrs = brokenPrs
+        )
+
         viewModelScope.launch {
             repository.saveWorkoutSession(
                 planId = session.planId,
@@ -470,8 +595,67 @@ class GymBroViewModel(
             )
             _activeWorkout.value = null
             dismissRestTimer()
-            val volText = "${session.totalCompletedVolumeKg.toInt()} kg"
-            _snackbarMessage.value = "Workout opgeslagen! ${completed.size} sets • $volText volume"
+            _completedWorkoutReport.value = report
+        }
+    }
+
+    fun dismissCompletedWorkoutReport() {
+        _completedWorkoutReport.value = null
+    }
+
+    fun addBodyWeightEntry(weightKg: Double, note: String = "") {
+        viewModelScope.launch {
+            repository.addBodyWeightEntry(weightKg, note)
+            _snackbarMessage.value = "Gewicht (${"%.1f".format(weightKg)} kg) gelogd!"
+        }
+    }
+
+    fun deleteBodyWeightEntry(id: Long) {
+        viewModelScope.launch {
+            repository.deleteBodyWeightEntry(id)
+        }
+    }
+
+    fun exportBackupToUri(contentResolver: ContentResolver, uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val json = repository.exportBackupJson(_themeState.value)
+                withContext(Dispatchers.IO) {
+                    contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(json.toByteArray(Charsets.UTF_8))
+                        stream.flush()
+                    } ?: throw IllegalStateException("Kan back-upbestand niet schrijven.")
+                }
+                _snackbarMessage.value = "JSON back-up succesvol opgeslagen!"
+            } catch (e: Exception) {
+                Log.e(AI_TAG, "Backup export failed", e)
+                _snackbarMessage.value = "Exporteren mislukt: ${e.localizedMessage ?: "onbekende fout"}"
+            }
+        }
+    }
+
+    fun restoreBackupFromUri(contentResolver: ContentResolver, uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val rawJson = withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: throw IllegalStateException("Kan back-upbestand niet lezen.")
+                }
+                val restoredTheme = repository.restoreBackupJson(rawJson)
+                if (restoredTheme != null) {
+                    themePreferences.saveThemePreset(restoredTheme.preset)
+                    themePreferences.saveCustomTheme(
+                        restoredTheme.customColors,
+                        activate = restoredTheme.preset == GymBroThemePreset.CUSTOM
+                    )
+                    currentGymBroPalette = restoredTheme.activePalette
+                    _themeState.value = restoredTheme
+                }
+                _snackbarMessage.value = "Back-up volledig hersteld!"
+            } catch (e: Exception) {
+                Log.e(AI_TAG, "Backup restore failed", e)
+                _snackbarMessage.value = "Herstellen mislukt: ${e.localizedMessage ?: "ongeldig JSON-bestand"}"
+            }
         }
     }
 

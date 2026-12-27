@@ -40,7 +40,8 @@ class MainActivity : ComponentActivity() {
             exerciseDao = database.exerciseDao(),
             workoutPlanDao = database.workoutPlanDao(),
             userProfileDao = database.userProfileDao(),
-            workoutLogDao = database.workoutLogDao()
+            workoutLogDao = database.workoutLogDao(),
+            bodyWeightDao = database.bodyWeightDao()
         )
         val updateRepository = AppUpdateRepository(UpdatePreferences(applicationContext))
         val aiService = GymBroAiService()

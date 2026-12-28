@@ -71,9 +71,9 @@ Android staat een directe update over een bestaande installatie **alleen toe als
 
 De release-workflow ondersteunt twee standen:
 
-### Optie A — Direct aan de slag (standaard met consistente debug-keystore)
-Als je geen Release-secrets instelt, gebruikt `android-release.yml` automatisch de consistente keystore uit `debug.keystore.base64` (of het optionele `DEBUG_KEYSTORE_BASE64`-secret). De workflow weigert bewust om een willekeurige eenmalige sleutel te genereren, zodat elke nieuwe release **altijd** zonder verwijderen over de vorige geïnstalleerd kan worden.
-- **Voordeel:** 100% update-compatibel tussen alle GitHub Releases en debug-builds vanuit AI Studio.
+### Optie A — Direct aan de slag (standaard met consistente keystore)
+Als je geen Release-secrets instelt, herstelt `android-release.yml` automatisch een vaste keystore uit `DEBUG_KEYSTORE_BASE64` (secret), `debug.keystore.base64` (repo) of een automatisch eenmalig aangemaakte orphan-branch `ci-signing-key`. Daardoor gebruikt **elke** volgende GitHub Release exact dezelfde ondertekeningssleutel en kan Android updates direct over de vorige versie heen installeren zonder te verwijderen.
+- **Voordeel:** werkt volledig automatisch zonder handmatige secrets en behoudt tussen elke GitHub Release exact dezelfde handtekening.
 - **Let op:** niet geschikt voor Google Play Store-publicatie, wél ideaal voor eigen gebruik via GitHub Releases.
 
 ### Optie B — Eigen Release Keystore (aanbevolen voor publieke distributie)

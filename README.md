@@ -43,7 +43,7 @@
 3. Open het APK-bestand op je Android-telefoon (Android 7.0 / API 24 of hoger).
 4. Geef indien gevraagd eenmalig toestemming voor *Installeren uit onbekende bronnen*.
 
-> **Tip voor tussentijdse testbuilds:** bij elke push naar `main` bouwt GitHub Actions automatisch een test-APK. Je vindt deze onder het tabblad **Actions → Android CI & Debug APK → Artifacts (`gymbro-debug-apk`)**.
+> **Automatische releases:** bij elke push naar `main` bouwt GitHub Actions automatisch de APK voor de huidige `versionName` uit `app/build.gradle.kts` en publiceert of vernieuwt deze direct op de **Releases**-pagina.
 
 ---
 

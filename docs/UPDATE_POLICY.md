@@ -48,22 +48,15 @@ De repository bevat twee GitHub Actions workflows:
 
 | Workflow | Trigger | Resultaat |
 | --- | --- | --- |
-| `.github/workflows/android-ci.yml` | Elke push of PR naar `main` | Draait unit tests + uploadt `gymbro-debug-apk` als Actions Artifact (30 dagen bewaard) |
-| `.github/workflows/android-release.yml` | Push van een tag `v*.*.*` of handmatig via **Actions → Run workflow** | Draait unit tests, bouwt `GymBro-vX.Y.Z.apk` + `.sha256` en maakt automatisch een **GitHub Release** aan |
+| `.github/workflows/android-release.yml` | Elke push naar `main`/`master`, een tag `v*.*.*`, of handmatig via **Actions → Run workflow** | Draait unit tests, leest `versionName` uit `app/build.gradle.kts`, bouwt `GymBro-vX.Y.Z.apk` + `.sha256` en maakt of werkt automatisch de **GitHub Release** bij |
+| `.github/workflows/android-ci.yml` | Pull requests naar `main`/`master` of handmatige run | Draait unit tests + uploadt `gymbro-debug-apk` als Actions Artifact (30 dagen bewaard) |
 
 ### Stappenplan voor een nieuwe release
 
 1. Werk `versionCode` en `versionName` bij in `app/build.gradle.kts` (bijv. `versionCode = 2`, `versionName = "1.1.0"`).
 2. Voeg je wijzigingen toe aan `CHANGELOG.md`.
-3. Commit en push naar `main`.
-4. Maak en push de bijbehorende SemVer-tag:
-
-```bash
-git tag -a v1.1.0 -m "GymBro v1.1.0"
-git push origin v1.1.0
-```
-
-5. GitHub Actions bouwt automatisch de APK, berekent de SHA-256 checksum en publiceert de release op GitHub. Direct daarna zien alle gebruikers met een oudere versie de updatemelding in de app.
+3. Push naar `main` (bijv. direct vanuit AI Studio).
+4. GitHub Actions bouwt automatisch de APK, berekent de SHA-256 checksum en publiceert direct release `v1.1.0` op GitHub Releases (ook handmatig te starten via **Actions → Release GymBro APK to GitHub Releases → Run workflow**). Direct daarna zien alle gebruikers met een oudere versie de updatemelding in de app.
 
 ---
 

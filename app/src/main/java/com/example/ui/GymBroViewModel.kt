@@ -156,7 +156,9 @@ class GymBroViewModel(
                 exercise.overloadZone.displayName.lowercase().contains(normalizedQuery) ||
                 exercise.variations.any {
                     it.equipment.displayName.lowercase().contains(normalizedQuery) ||
-                        it.equipment.shortLabel.lowercase().contains(normalizedQuery)
+                        it.equipment.shortLabel.lowercase().contains(normalizedQuery) ||
+                        it.equipment.name.lowercase().contains(normalizedQuery) ||
+                        it.note.lowercase().contains(normalizedQuery)
                 }
             matchesMuscle && matchesSafety && matchesQuery
         }

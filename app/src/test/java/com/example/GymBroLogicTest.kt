@@ -27,7 +27,7 @@ class GymBroLogicTest {
     @Test
     fun `seeded exercise catalog covers all muscle groups with valid data`() {
         val exercises = ExerciseCatalogSeeder.buildDefaultExercises().map { it.toDomain() }
-        assertTrue("Expected at least 50 exercises, found ${exercises.size}", exercises.size >= 50)
+        assertTrue("Expected at least 60 exercises, found ${exercises.size}", exercises.size >= 60)
 
         val uniqueIds = exercises.map { it.id }.toSet()
         assertEquals("Exercise IDs must be unique", exercises.size, uniqueIds.size)
@@ -43,10 +43,28 @@ class GymBroLogicTest {
             "rear_delt_fly",
             "chest_supported_row",
             "glute_kickback",
-            "pallof_press"
+            "pallof_press",
+            "cable_chest_press",
+            "single_arm_cable_lat_pulldown",
+            "single_arm_cable_row",
+            "cable_upright_row",
+            "cable_y_raise",
+            "bayesian_cable_curl",
+            "cable_reverse_curl",
+            "cable_tricep_kickback",
+            "cable_pull_through",
+            "cable_woodchopper"
         ).forEach { expectedId ->
             assertTrue("Expected built-in exercise '$expectedId' in catalog", expectedId in uniqueIds)
         }
+
+        val cableSupportedCount = exercises.count { ex ->
+            ex.variations.any { it.equipment == EquipmentVariation.CABLE }
+        }
+        assertTrue(
+            "Expected at least 55 exercises with CABLE variation, found $cableSupportedCount",
+            cableSupportedCount >= 55
+        )
 
         val representedMuscles = exercises.map { it.primaryMuscle }.toSet()
         assertEquals("All 8 muscle groups must have exercises", MuscleGroup.entries.toSet(), representedMuscles)

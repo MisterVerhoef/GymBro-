@@ -16,8 +16,11 @@ android {
     applicationId = "com.aistudio.gymbro.kxvqrm"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    val overrideVersionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull()
+    val overrideVersionName =
+      (project.findProperty("appVersionName") as String?)?.trim()?.takeIf { it.isNotEmpty() }
+    versionCode = overrideVersionCode ?: 1001000
+    versionName = overrideVersionName ?: "1.1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

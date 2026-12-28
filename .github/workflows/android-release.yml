@@ -11,10 +11,20 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Optionele SemVer tag (leeg = automatisch uit app/build.gradle.kts versionName)'
+        description: 'Optionele SemVer tag (leeg = automatisch ophogen vanaf hoogste release)'
         required: false
         default: ''
         type: string
+      bump_type:
+        description: 'Automatische verhoging wanneer release_tag leeg is'
+        required: false
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - patch
+          - minor
+          - major
       release_notes:
         description: 'Optionele release-notities (leeg = automatisch gegenereerd)'
         required: false
@@ -39,32 +49,135 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Determine release version tag
+      - name: Determine release version tag and versionCode
         id: version
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          GITHUB_SHA: ${{ github.sha }}
           INPUT_TAG: ${{ inputs.release_tag }}
+          INPUT_BUMP: ${{ inputs.bump_type }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "$INPUT_TAG" ]; then
-            TAG="$INPUT_TAG"
-          elif [ "${{ github.ref_type }}" = "tag" ]; then
-            TAG="${GITHUB_REF_NAME}"
-          else
-            VERSION_NAME=$(grep -E '^[[:space:]]*versionName[[:space:]]*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
-            if [ -z "$VERSION_NAME" ]; then
-              echo "Fout: kon versionName niet lezen uit app/build.gradle.kts." >&2
-              exit 1
-            fi
-            TAG="v${VERSION_NAME#v}"
-          fi
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
 
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "Fout: tag '$TAG' voldoet niet aan SemVer (bijv. v1.0 of v1.1.0)." >&2
-            exit 1
-          fi
-          CLEAN_VERSION="${TAG#v}"
-          echo "Resolved release tag: ${TAG}"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "clean_version=${CLEAN_VERSION}" >> "$GITHUB_OUTPUT"
+          def parse_semver(raw: str):
+              m = re.match(r'^v?([0-9]+)\.([0-9]+)(?:\.([0-9]+))?(?:-[0-9A-Za-z.-]+)?$', raw.strip())
+              if not m:
+                  return None
+              return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0))
+
+          with open('app/build.gradle.kts', 'r', encoding='utf-8') as f:
+              gradle_text = f.read()
+
+          name_match = re.search(r'^\s*versionName\s*=.*"([0-9]+(?:\.[0-9]+){1,2})"', gradle_text, re.M)
+          if not name_match:
+              sys.exit('Fout: kon versionName niet lezen uit app/build.gradle.kts.')
+          base_version = parse_semver(name_match.group(1))
+          if base_version is None:
+              sys.exit(f"Fout: ongeldige versionName '{name_match.group(1)}' in app/build.gradle.kts.")
+
+          code_match = re.search(r'^\s*versionCode\s*=.*?(\d+)\s*$', gradle_text, re.M)
+          base_code = int(code_match.group(1)) if code_match else 1
+
+          release_tags = set()
+          release_versions = []
+          try:
+              out = subprocess.check_output(
+                  ['gh', 'release', 'list', '--limit', '100', '--json', 'tagName,isDraft'],
+                  text=True,
+                  stderr=subprocess.DEVNULL,
+              )
+              for item in json.loads(out or '[]'):
+                  if item.get('isDraft'):
+                      continue
+                  t = (item.get('tagName') or '').strip()
+                  parsed = parse_semver(t)
+                  if parsed is not None:
+                      release_tags.add(t)
+                      release_versions.append(parsed)
+          except Exception as exc:
+              print(f'Waarschuwing: kon bestaande GitHub Releases niet ophalen ({exc}); val terug op git tags.')
+
+          git_tag_commits = {}
+          had_releases = bool(release_versions)
+          try:
+              tag_out = subprocess.check_output(
+                  ['git', 'for-each-ref', '--format=%(refname:short) %(objectname)', 'refs/tags/v*'],
+                  text=True,
+              )
+              for line in tag_out.splitlines():
+                  parts = line.strip().split()
+                  if len(parts) == 2:
+                      git_tag_commits[parts[0]] = parts[1]
+                      if not had_releases:
+                          parsed = parse_semver(parts[0])
+                          if parsed is not None:
+                              release_versions.append(parsed)
+          except Exception:
+              pass
+
+          highest = max(release_versions) if release_versions else None
+          event_name = os.environ.get('EVENT_NAME', '')
+          ref_type = os.environ.get('REF_TYPE', '')
+          ref_name = os.environ.get('REF_NAME', '')
+          github_sha = os.environ.get('GITHUB_SHA', '')
+          input_tag = os.environ.get('INPUT_TAG', '').strip()
+          input_bump = (os.environ.get('INPUT_BUMP', 'auto') or 'auto').strip().lower()
+
+          if event_name == 'workflow_dispatch' and input_tag:
+              tag = f"v{input_tag.lstrip('vV')}"
+              target = parse_semver(tag)
+              if target is None:
+                  sys.exit(f"Fout: tag '{tag}' voldoet niet aan SemVer (bijv. v1.1.0).")
+              clean_version = tag[1:]
+          elif ref_type == 'tag':
+              tag = ref_name
+              target = parse_semver(tag)
+              if target is None:
+                  sys.exit(f"Fout: tag '{tag}' voldoet niet aan SemVer (bijv. v1.1.0).")
+              clean_version = tag[1:]
+          else:
+              if input_bump == 'major' and highest is not None:
+                  target = (highest[0] + 1, 0, 0)
+              elif input_bump == 'minor' and highest is not None:
+                  target = (highest[0], highest[1] + 1, 0)
+              elif input_bump == 'patch' and highest is not None:
+                  target = (highest[0], highest[1], highest[2] + 1)
+              else:
+                  if highest is None or base_version > highest:
+                      target = base_version
+                  else:
+                      target = (highest[0], highest[1], highest[2] + 1)
+
+              while True:
+                  candidate_tag = f'v{target[0]}.{target[1]}.{target[2]}'
+                  tag_on_other_commit = (
+                      candidate_tag in git_tag_commits and git_tag_commits[candidate_tag] != github_sha
+                  )
+                  if candidate_tag not in release_tags and not tag_on_other_commit:
+                      break
+                  target = (target[0], target[1], target[2] + 1)
+
+              clean_version = f'{target[0]}.{target[1]}.{target[2]}'
+              tag = f'v{clean_version}'
+
+          version_code = max(base_code, target[0] * 1_000_000 + target[1] * 1_000 + target[2])
+          print(f'Highest existing release: {highest}')
+          print(f'Base gradle version: {base_version} (code {base_code})')
+          print(f'Resolved release tag: {tag} (versionName={clean_version}, versionCode={version_code})')
+
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out_f:
+              out_f.write(f'tag={tag}\n')
+              out_f.write(f'clean_version={clean_version}\n')
+              out_f.write(f'version_code={version_code}\n')
+          PY
 
       - name: Set up JDK 21
         uses: actions/setup-java@v6
@@ -132,7 +245,11 @@ jobs:
           fi
 
       - name: Run GymBro unit tests before release
-        run: gradle :app:testDebugUnitTest --tests "com.example.GymBroLogicTest" --no-daemon --no-configuration-cache --stacktrace
+        run: >-
+          gradle :app:testDebugUnitTest --tests "com.example.GymBroLogicTest"
+          -PappVersionCode="${{ steps.version.outputs.version_code }}"
+          -PappVersionName="${{ steps.version.outputs.clean_version }}"
+          --no-daemon --no-configuration-cache --stacktrace
 
       - name: Build Signed Release APK
         if: steps.signing.outputs.mode == 'release'
@@ -140,11 +257,19 @@ jobs:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle :app:assembleRelease --no-daemon --no-configuration-cache --stacktrace
+        run: >-
+          gradle :app:assembleRelease
+          -PappVersionCode="${{ steps.version.outputs.version_code }}"
+          -PappVersionName="${{ steps.version.outputs.clean_version }}"
+          --no-daemon --no-configuration-cache --stacktrace
 
       - name: Build Consistent Debug-Signed APK (fallback without release keystore secrets)
         if: steps.signing.outputs.mode == 'debug'
-        run: gradle :app:assembleDebug --no-daemon --no-configuration-cache --stacktrace
+        run: >-
+          gradle :app:assembleDebug
+          -PappVersionCode="${{ steps.version.outputs.version_code }}"
+          -PappVersionName="${{ steps.version.outputs.clean_version }}"
+          --no-daemon --no-configuration-cache --stacktrace
 
       - name: Package APK & generate SHA-256 checksum
         id: pkg
@@ -207,6 +332,7 @@ jobs:
             echo "3. *(Aanbevolen)* Maak voor grote updates eerst een **JSON back-up** via **Profiel → Back-up & Herstel**."
             echo ""
             echo "### Build-info"
+            echo "- **Versie:** \`v${CLEAN}\` (versionCode \`${{ steps.version.outputs.version_code }}\`)"
             echo "- **Bestand:** \`${APK_NAME}\`"
             echo "- **SHA-256:** \`${SHA256}\`"
             echo "- **Ondertekening:** ${SIGN_NOTE}"
@@ -214,7 +340,7 @@ jobs:
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "release-assets/${APK_NAME}" "release-assets/${APK_NAME}.sha256" --clobber
-            gh release edit "$TAG" --title "GymBro v${CLEAN}" --notes-file release_body.md
+            gh release edit "$TAG" --title "GymBro v${CLEAN}" --notes-file release_body.md --latest
           else
             gh release create "$TAG" \
               "release-assets/${APK_NAME}" \
@@ -222,5 +348,6 @@ jobs:
               --target "${GITHUB_SHA}" \
               --title "GymBro v${CLEAN}" \
               --notes-file release_body.md \
-              --generate-notes
+              --generate-notes \
+              --latest
           fi

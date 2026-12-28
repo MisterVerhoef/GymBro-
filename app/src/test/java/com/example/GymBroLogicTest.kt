@@ -312,6 +312,9 @@ class GymBroLogicTest {
     @Test
     fun `semVer comparator detects newer releases and validates GitHub repo slugs`() {
         assertTrue(com.example.update.SemVerComparator.isNewerVersion("1.0", "1.1"))
+        assertTrue(com.example.update.SemVerComparator.isNewerVersion("1.0", "v1.1.0"))
+        assertTrue(com.example.update.SemVerComparator.isNewerVersion("1.0", com.example.BuildConfig.VERSION_NAME))
+        assertTrue(com.example.BuildConfig.VERSION_CODE >= 2)
         assertTrue(com.example.update.SemVerComparator.isNewerVersion("1.0", "v1.0.1"))
         assertTrue(com.example.update.SemVerComparator.isNewerVersion("1.2.0-beta.1", "v1.2.0"))
         assertFalse(com.example.update.SemVerComparator.isNewerVersion("1.2.0", "v1.2.0"))

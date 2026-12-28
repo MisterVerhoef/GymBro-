@@ -2,6 +2,16 @@
 
 Alle belangrijke wijzigingen in **GymBro** worden in dit bestand bijgehouden volgens [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-28
+
+### Toegevoegd
+- **100-Oefeningencatalogus**: uitgebreid van 24 naar 100 ingebouwde oefeningen met volledige dekking van kabelvarianten, krachtmachines (o.a. Leg Curl, Leg Extension, Smith, Pendulum, Chest Press), vrije gewichten, calisthenics, kettlebell/functioneel en warming-up/prehab, inclusief 32 3D-animatiebewegingen.
+- **Snelle Materiaalfilters**: directe filterchips in de oefeningencatalogus (`Kabel`, `Machine`, `Barbell`, `Dumbbell`, `Kettlebell`, `Bodyweight`, `Band`) met live telling en 1-tik reset.
+- **Achtergrond-Rusttimer**: Android Foreground Service met live aftellende melding, directe bedieningsknoppen (`+15s`, `Pauze`/`Hervat`, `Stop`) en geluid-/trilsignaal zodra je rusttijd afloopt.
+
+### Verbeterd
+- **Automatische catalogus-update**: bestaande installaties ontvangen nieuwe ingebouwde oefeningen automatisch bij opstarten met behoud van eigen oefeningen, schema's en workout-logs.
+
 ## [1.0] - 2026-12-27
 
 ### Toegevoegd

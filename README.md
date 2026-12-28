@@ -43,7 +43,7 @@
 3. Open het APK-bestand op je Android-telefoon (Android 7.0 / API 24 of hoger).
 4. Geef indien gevraagd eenmalig toestemming voor *Installeren uit onbekende bronnen*.
 
-> **Automatische releases:** bij elke push naar `main` bouwt GitHub Actions automatisch de APK voor de huidige `versionName` uit `app/build.gradle.kts` en publiceert of vernieuwt deze direct op de **Releases**-pagina.
+> **Automatische releases & versienummers:** bij elke push naar `main` kiest GitHub Actions automatisch een strikt hoger SemVer-versienummer en `versionCode` (ten opzichte van de laatste release), bakt dat in de APK en publiceert deze direct als nieuwste release op de **Releases**-pagina.
 
 ---
 

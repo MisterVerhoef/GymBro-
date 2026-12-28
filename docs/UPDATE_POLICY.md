@@ -36,9 +36,14 @@ We gebruiken **Semantic Versioning** (`MAJOR.MINOR.PATCH`):
 - **`MINOR`** (`v1.1.0`): nieuwe functies (zoals nieuwe workout-tools, grafieken of thema's) die achterwaarts compatibel zijn.
 - **`PATCH`** (`v1.0.1`): bugfixes, compacte layout-verbeteringen en kleine optimalisaties.
 
-Verhoog voor elke release altijd **beide** waarden in `app/build.gradle.kts`:
-- `versionCode` (+1, strikt oplopend geheel getal — vereist door Android voor een directe update-installatie)
-- `versionName` (bijv. `"1.1.0"`, gelijk aan de git-tag zonder de `v`)
+### Automatische versieverhoging (aanbevolen, standaard actief)
+Elke push naar `main`/`master` verhoogt het versienummer **automatisch** in `.github/workflows/android-release.yml`:
+- De workflow vergelijkt `versionName` uit `app/build.gradle.kts` met de hoogste gepubliceerde GitHub Release.
+- Is die versie al uitgebracht, dan wordt het patch-versienummer automatisch met `+1` verhoogd (bijv. `v1.1.0` → `v1.1.1` → `v1.1.2`).
+- De Android `versionCode` wordt automatisch berekend als `MAJOR * 1.000.000 + MINOR * 1.000 + PATCH` (bijv. `1001000`, `1001001`, `1002000`) en via Gradle-parameters (`-PappVersionCode` en `-PappVersionName`) direct in de APK gebouwd.
+- Zo herkennen oudere installaties **elke** nieuwe push direct als update en kan Android de APK altijd schoon over de vorige versie heen installeren.
+
+Voor een bewuste `MINOR`- of `MAJOR`-sprong kun je `versionName` in `app/build.gradle.kts` verhogen (bijv. `"1.2.0"`), of de workflow handmatig starten via **Actions → Run workflow** en `bump_type` op `minor` of `major` zetten.
 
 ---
 
@@ -48,15 +53,14 @@ De repository bevat twee GitHub Actions workflows:
 
 | Workflow | Trigger | Resultaat |
 | --- | --- | --- |
-| `.github/workflows/android-release.yml` | Elke push naar `main`/`master`, een tag `v*.*.*`, of handmatig via **Actions → Run workflow** | Draait unit tests, leest `versionName` uit `app/build.gradle.kts`, bouwt `GymBro-vX.Y.Z.apk` + `.sha256` en maakt of werkt automatisch de **GitHub Release** bij |
+| `.github/workflows/android-release.yml` | Elke push naar `main`/`master`, een tag `v*.*.*`, of handmatig via **Actions → Run workflow** | Draait unit tests, bepaalt automatisch de eerstvolgende hogere SemVer-versie + `versionCode`, bouwt `GymBro-vX.Y.Z.apk` + `.sha256` en publiceert direct als **Latest Release** |
 | `.github/workflows/android-ci.yml` | Pull requests naar `main`/`master` of handmatige run | Draait unit tests + uploadt `gymbro-debug-apk` als Actions Artifact (30 dagen bewaard) |
 
 ### Stappenplan voor een nieuwe release
 
-1. Werk `versionCode` en `versionName` bij in `app/build.gradle.kts` (bijv. `versionCode = 2`, `versionName = "1.1.0"`).
-2. Voeg je wijzigingen toe aan `CHANGELOG.md`.
-3. Push naar `main` (bijv. direct vanuit AI Studio).
-4. GitHub Actions bouwt automatisch de APK, berekent de SHA-256 checksum en publiceert direct release `v1.1.0` op GitHub Releases (ook handmatig te starten via **Actions → Release GymBro APK to GitHub Releases → Run workflow**). Direct daarna zien alle gebruikers met een oudere versie de updatemelding in de app.
+1. Push je wijzigingen naar `main` (bijv. direct vanuit AI Studio). Voor een grote `minor`- of `major`-sprong kun je optioneel eerst `versionName` in `app/build.gradle.kts` en `CHANGELOG.md` bijwerken.
+2. GitHub Actions verhoogt het versienummer automatisch als de huidige versie al bestaat, bouwt de nieuwe APK met het nieuwe versienummer ingebakken, berekent de SHA-256 checksum en markeert de release direct als `Latest`.
+3. Alle gebruikers met een oudere versie krijgen direct de updatemelding in de GymBro-app te zien.
 
 ---
 

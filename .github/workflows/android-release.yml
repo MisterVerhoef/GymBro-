@@ -54,22 +54,41 @@ jobs:
           java-version: '21'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
-      - name: Accept Android SDK licenses
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Accept Android SDK licenses & install API 36.1 platform
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(command -v sdkmanager || find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)"
+          if [ -n "$SDKMANAGER" ]; then
+            set +o pipefail
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            set -o pipefail
+            "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" || true
+            "$SDKMANAGER" --install "platforms;android-36.1" || true
+          else
+            echo "Warning: sdkmanager not found under $SDK_DIR; relying on preinstalled SDK."
+          fi
 
-      - name: Set up Gradle cache
+      - name: Set up Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.3.1
 
-      - name: Prepare environment & keystores
+      - name: Prepare Gradle command, environment & keystores
         id: signing
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          chmod +x ./gradlew
+          if [ -f ./gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            chmod +x ./gradlew
+            echo "gradle_cmd=./gradlew" >> "$GITHUB_OUTPUT"
+          else
+            echo "gradle_cmd=gradle" >> "$GITHUB_OUTPUT"
+          fi
+
           touch .env
 
           if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
@@ -100,7 +119,7 @@ jobs:
           fi
 
       - name: Run GymBro unit tests before release
-        run: ./gradlew :app:testDebugUnitTest --tests "com.example.GymBroLogicTest"
+        run: ${{ steps.signing.outputs.gradle_cmd }} :app:testDebugUnitTest --tests "com.example.GymBroLogicTest" --no-daemon --no-configuration-cache --stacktrace
 
       - name: Build Signed Release APK
         if: steps.signing.outputs.mode == 'release'
@@ -108,11 +127,11 @@ jobs:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease
+        run: ${{ steps.signing.outputs.gradle_cmd }} :app:assembleRelease --no-daemon --no-configuration-cache --stacktrace
 
       - name: Build Consistent Debug-Signed APK (fallback without release keystore secrets)
         if: steps.signing.outputs.mode == 'debug'
-        run: ./gradlew :app:assembleDebug
+        run: ${{ steps.signing.outputs.gradle_cmd }} :app:assembleDebug --no-daemon --no-configuration-cache --stacktrace
 
       - name: Package APK & generate SHA-256 checksum
         id: pkg

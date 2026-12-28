@@ -26,18 +26,38 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK & accept licenses
-        uses: android-actions/setup-android@v3
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
 
-      - name: Accept Android SDK licenses
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-
-      - name: Set up Gradle cache
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Prepare debug keystore & env
+      - name: Accept Android SDK licenses & install API 36.1 platform
         run: |
-          chmod +x ./gradlew
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(command -v sdkmanager || find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)"
+          if [ -n "$SDKMANAGER" ]; then
+            set +o pipefail
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            set -o pipefail
+            "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" || true
+            "$SDKMANAGER" --install "platforms;android-36.1" || true
+          else
+            echo "Warning: sdkmanager not found under $SDK_DIR; relying on preinstalled SDK."
+          fi
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.3.1
+
+      - name: Prepare Gradle command, debug keystore & env
+        id: prep
+        run: |
+          if [ -f ./gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            chmod +x ./gradlew
+            echo "gradle_cmd=./gradlew" >> "$GITHUB_OUTPUT"
+          else
+            echo "gradle_cmd=gradle" >> "$GITHUB_OUTPUT"
+          fi
+
           if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
             base64 -d debug.keystore.base64 > debug.keystore
           elif [ ! -f debug.keystore ]; then
@@ -60,10 +80,10 @@ jobs:
           fi
 
       - name: Run GymBro unit tests
-        run: ./gradlew :app:testDebugUnitTest --tests "com.example.GymBroLogicTest"
+        run: ${{ steps.prep.outputs.gradle_cmd }} :app:testDebugUnitTest --tests "com.example.GymBroLogicTest" --no-daemon --no-configuration-cache --stacktrace
 
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug
+        run: ${{ steps.prep.outputs.gradle_cmd }} :app:assembleDebug --no-daemon --no-configuration-cache --stacktrace
 
       - name: Prepare APK artifact & SHA-256 checksum
         run: |

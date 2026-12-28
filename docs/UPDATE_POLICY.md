@@ -6,18 +6,19 @@ Dit document beschrijft hoe **GymBro** updates controleert en aanbiedt via **Git
 
 ## 1. Hoe in-app updates werken in GymBro
 
-GymBro bevat een ingebouwde update-checker (`GitHubUpdateService.kt` + `SemVerComparator.kt`):
+GymBro bevat een ingebouwde in-app updater (`GitHubUpdateService.kt`, `SemVerComparator.kt` + `InAppApkUpdater.kt`):
 
 1. De app roept de publieke GitHub API aan:
    `GET https://api.github.com/repos/{owner}/{repo}/releases/latest`
-2. De nieuwste release-tag (bijv. `v1.2.0`) wordt via **Semantic Versioning** vergeleken met `BuildConfig.VERSION_NAME` (ingesteld in `app/build.gradle.kts`).
+2. De nieuwste release-tag (bijv. `v1.1.1`) wordt via **Semantic Versioning** vergeleken met `BuildConfig.VERSION_NAME`.
 3. Draft-releases worden genegeerd. Alleen een strikt hogere versie triggert een updatemelding.
-4. De app zoekt automatisch het eerste bestand met extensie **`.apk`** in de release-assets en gebruikt die als directe downloadlink (met fallback naar de release-pagina als er geen `.apk` is bijgevoegd).
-5. De gebruiker ziet:
-   - een **subtiele updatebanner** bovenaan de hoofdschermen (wegklikbaar per versie), en
-   - de volledige release-notities en downloadknop onder **Profiel → App-updates**.
+4. De gebruiker kan direct in de app op **Direct updaten (in app)** tikken zonder een browser of GitHub-link te openen:
+   - GymBro downloadt het `.apk`-bestand met live voortgangsbalk naar de privé-cache (`cacheDir/updates/`, zonder opslagpermissies).
+   - De app controleert automatisch de **SHA-256 checksum** (via het `.sha256`-bestand van de release) én of de **ondertekeningssleutel** overeenkomt met de geïnstalleerde app.
+   - Daarna opent direct het standaard Android-updatescherm via `FileProvider` (`REQUEST_INSTALL_PACKAGES`).
+5. De gebruiker ziet zowel een **subtiele updatebanner** bovenaan de hoofdschermen als de volledige update-kaart onder **Profiel → App-updates**.
 
-> GymBro voert geen dynamische code-lading uit en vraagt geen extra opslagpermissies: downloaden en installeren verloopt volledig via de standaard Android browser/package installer.
+> **Let op (distributiekanaal):** Directe APK-installatie via `REQUEST_INSTALL_PACKAGES` is bedoeld voor rechtstreekse distributie via GitHub Releases (sideloading). GymBro doet geen dynamische code-lading (`.dex`/`.jar`/`.so`), maar als je de app ooit via de Google Play Store wilt uitbrengen, verwijder dan `REQUEST_INSTALL_PACKAGES` en laat updates via Google Play lopen.
 
 ---
 
@@ -70,10 +71,10 @@ Android staat een directe update over een bestaande installatie **alleen toe als
 
 De release-workflow ondersteunt twee standen:
 
-### Optie A — Direct aan de slag (standaard zonder secrets)
-Als je geen Release-secrets instelt, gebruikt `android-release.yml` automatisch de gedecodeerde `debug.keystore.base64` uit deze repository.
-- **Voordeel:** werkt direct na het pushen naar GitHub zonder extra configuratie en is 100% update-compatibel met debug-builds vanuit AI Studio en CI.
-- **Let op:** niet geschikt voor Google Play Store-publicatie, wél ideaal voor eigen gebruik en testen via GitHub Releases.
+### Optie A — Direct aan de slag (standaard met consistente debug-keystore)
+Als je geen Release-secrets instelt, gebruikt `android-release.yml` automatisch de consistente keystore uit `debug.keystore.base64` (of het optionele `DEBUG_KEYSTORE_BASE64`-secret). De workflow weigert bewust om een willekeurige eenmalige sleutel te genereren, zodat elke nieuwe release **altijd** zonder verwijderen over de vorige geïnstalleerd kan worden.
+- **Voordeel:** 100% update-compatibel tussen alle GitHub Releases en debug-builds vanuit AI Studio.
+- **Let op:** niet geschikt voor Google Play Store-publicatie, wél ideaal voor eigen gebruik via GitHub Releases.
 
 ### Optie B — Eigen Release Keystore (aanbevolen voor publieke distributie)
 Voeg onder **GitHub Repository → Settings → Secrets and variables → Actions** deze secrets toe:
@@ -82,9 +83,9 @@ Voeg onder **GitHub Repository → Settings → Secrets and variables → Action
 - `KEY_PASSWORD`: wachtwoord van de `upload`-key
 - *(Optioneel)* `GOOGLE_SERVICES_JSON_BASE64`: alleen nodig als je `app/google-services.json` uit git wilt halen.
 
-Zodra de 3 signing-secrets zijn ingesteld, schakelt `android-release.yml` automatisch over op `./gradlew :app:assembleRelease`.
+Zodra de 3 signing-secrets zijn ingesteld, schakelt `android-release.yml` automatisch over op `gradle :app:assembleRelease`. Elke release toont voortaan ook de **Certificaat SHA-256** in de release-notities.
 
-> **Belangrijk bij overstap van Optie A naar Optie B:** maak eerst een **JSON back-up** in GymBro (**Profiel → Back-up & Herstel**), verwijder de oude debug-versie, installeer de release-APK en herstel je JSON-bestand.
+> **Eenmalige overstap (bijv. van AI Studio APK-export naar GitHub Release):** als je eerste installatie met een andere sleutel is gesigneerd dan GitHub Releases, herkent de in-app updater dit vooraf en toont direct een knop om eerst een **JSON back-up** te maken. Na één keer herinstalleren werken alle toekomstige GitHub-updates direct zonder de app te verwijderen.
 
 ---
 

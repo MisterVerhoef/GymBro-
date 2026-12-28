@@ -208,32 +208,36 @@ jobs:
           gradle-version: 9.3.1
           validate-wrappers: false
 
-      - name: Prepare environment & keystores
+      - name: Prepare environment & consistent signing keystore
         id: signing
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           touch .env
 
-          if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
-          elif [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+          # Restore consistent debug keystore (never generate a random ephemeral key per build,
+          # because Android blocks in-place updates if the signing certificate changes!)
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > debug.keystore
+            DEBUG_SOURCE="DEBUG_KEYSTORE_BASE64 secret"
+          elif [ -f debug.keystore.base64 ]; then
+            tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+            DEBUG_SOURCE="repository debug.keystore.base64"
           fi
 
           if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > my-upload-key.jks
             echo "mode=release" >> "$GITHUB_OUTPUT"
-          else
+            echo "Using production Release Keystore from GitHub Secrets."
+          elif [ -f debug.keystore ]; then
             echo "mode=debug" >> "$GITHUB_OUTPUT"
+            echo "Using consistent debug keystore from ${DEBUG_SOURCE}."
+          else
+            echo "::error::Geen consistente keystore gevonden (debug.keystore.base64 ontbreekt en geen RELEASE_KEYSTORE_BASE64 of DEBUG_KEYSTORE_BASE64 secret ingesteld). Stoppen om te voorkomen dat een willekeurige sleutel in-place updates breekt." >&2
+            exit 1
           fi
 
       - name: Restore optional google-services.json from secret
@@ -289,10 +293,13 @@ jobs:
           cp "$SRC_APK" "release-assets/${APK_NAME}"
           (cd release-assets && sha256sum "${APK_NAME}" > "${APK_NAME}.sha256")
           SHA256=$(awk '{print $1}' "release-assets/${APK_NAME}.sha256")
+          CERT_SHA256=$(keytool -printcert -jarfile "release-assets/${APK_NAME}" 2>/dev/null | grep -m 1 "SHA256:" | sed -E 's/.*SHA256:[[:space:]]*//' || echo "onbekend")
 
           echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
           echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+          echo "cert_sha256=${CERT_SHA256}" >> "$GITHUB_OUTPUT"
           echo "sign_note=${SIGN_NOTE}" >> "$GITHUB_OUTPUT"
+          echo "APK signing certificate SHA-256: ${CERT_SHA256}"
           ls -lh release-assets/
 
       - name: Upload APK build artifact
@@ -334,7 +341,8 @@ jobs:
             echo "### Build-info"
             echo "- **Versie:** \`v${CLEAN}\` (versionCode \`${{ steps.version.outputs.version_code }}\`)"
             echo "- **Bestand:** \`${APK_NAME}\`"
-            echo "- **SHA-256:** \`${SHA256}\`"
+            echo "- **APK SHA-256:** \`${SHA256}\`"
+            echo "- **Certificaat SHA-256:** \`${{ steps.pkg.outputs.cert_sha256 }}\`"
             echo "- **Ondertekening:** ${SIGN_NOTE}"
           } > release_body.md
 

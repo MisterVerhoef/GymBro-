@@ -37,9 +37,13 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -48,6 +52,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -83,6 +88,7 @@ import com.example.ui.theme.PureWhite
 import com.example.ui.theme.SafeEmerald
 import com.example.ui.theme.VoltLime
 import com.example.ui.theme.VoltLimeDark
+import com.example.update.ApkInstallState
 import com.example.update.ReleaseInfo
 import com.example.update.SemVerComparator
 import com.example.update.UpdateStatus
@@ -576,10 +582,17 @@ fun GitHubRepoConfigDialog(
 fun UpdateReleaseDetailSheet(
     currentVersion: String,
     release: ReleaseInfo,
+    apkInstallState: ApkInstallState,
+    onStartInAppUpdate: () -> Unit,
+    onCancelInAppUpdate: () -> Unit,
+    onInstallReadyApk: () -> Unit,
+    onOpenInstallPermission: () -> Unit,
+    onCreateBackupFirst: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val hasDirectApk = !release.apkDownloadUrl.isNullOrBlank()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -594,7 +607,7 @@ fun UpdateReleaseDetailSheet(
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -684,7 +697,7 @@ fun UpdateReleaseDetailSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(170.dp)
+                    .height(140.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(GlassSurfaceDark.copy(alpha = 0.6f))
                     .border(1.dp, GlassBorderBright.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
@@ -699,30 +712,330 @@ fun UpdateReleaseDetailSheet(
                 )
             }
 
-            // Primary download CTA (safe external browser intent, Play-policy compliant)
-            Button(
-                onClick = { openExternalUrl(context, release.primaryDownloadUrl) },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = VoltLime,
-                    contentColor = VoltLimeDark
-                ),
-                shape = RoundedCornerShape(50),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("download_update_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.CloudDownload,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.update_download_apk),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
+            // In-app updater live state panel
+            when (apkInstallState) {
+                is ApkInstallState.Idle -> {
+                    Button(
+                        onClick = {
+                            if (hasDirectApk) {
+                                onStartInAppUpdate()
+                            } else {
+                                openExternalUrl(context, release.primaryDownloadUrl)
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = VoltLime,
+                            contentColor = VoltLimeDark
+                        ),
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("download_update_button")
+                    ) {
+                        Icon(
+                            imageVector = if (hasDirectApk) Icons.Rounded.InstallMobile else Icons.Rounded.CloudDownload,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (hasDirectApk) {
+                                stringResource(R.string.update_in_app_cta)
+                            } else {
+                                stringResource(R.string.update_download_apk)
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                is ApkInstallState.Downloading -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(GlassSurfaceDark.copy(alpha = 0.8f))
+                            .border(1.dp, CyberCyan.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.update_downloading_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = PureWhite
+                            )
+                            val pctText = apkInstallState.progress?.let { "${(it * 100).toInt()}%" } ?: "…"
+                            Text(
+                                text = pctText,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = VoltLime
+                            )
+                        }
+                        if (apkInstallState.progress != null) {
+                            LinearProgressIndicator(
+                                progress = { apkInstallState.progress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(50)),
+                                color = VoltLime,
+                                trackColor = GlassBorderBright.copy(alpha = 0.18f)
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(50)),
+                                color = VoltLime,
+                                trackColor = GlassBorderBright.copy(alpha = 0.18f)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val downMb = String.format(Locale.US, "%.1f MB", apkInstallState.downloadedBytes / (1024.0 * 1024.0))
+                            val totalMb = if (apkInstallState.totalBytes > 0L) {
+                                String.format(Locale.US, " / %.1f MB", apkInstallState.totalBytes / (1024.0 * 1024.0))
+                            } else {
+                                ""
+                            }
+                            Text(
+                                text = "$downMb$totalMb",
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 11.sp,
+                                color = MutedSlate
+                            )
+                            TextButton(
+                                onClick = onCancelInAppUpdate,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("cancel_in_app_update_button")
+                            ) {
+                                Text(stringResource(R.string.plans_cancel), color = HotCrimson)
+                            }
+                        }
+                    }
+                }
+
+                is ApkInstallState.Verifying -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(GlassSurfaceDark.copy(alpha = 0.8f))
+                            .border(1.dp, CyberCyan.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.5.dp,
+                            color = CyberCyan
+                        )
+                        Text(
+                            text = stringResource(R.string.update_verifying_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = PureWhite
+                        )
+                    }
+                }
+
+                is ApkInstallState.ReadyToInstall -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(SafeEmerald.copy(alpha = 0.14f))
+                                .border(1.dp, SafeEmerald.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.VerifiedUser,
+                                contentDescription = null,
+                                tint = SafeEmerald,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = if (apkInstallState.sha256Verified) {
+                                    stringResource(R.string.update_ready_verified, apkInstallState.versionLabel)
+                                } else {
+                                    stringResource(R.string.update_ready_install, apkInstallState.versionLabel)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PureWhite
+                            )
+                        }
+
+                        Button(
+                            onClick = if (apkInstallState.needsInstallPermission) {
+                                onOpenInstallPermission
+                            } else {
+                                onInstallReadyApk
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = VoltLime,
+                                contentColor = VoltLimeDark
+                            ),
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
+                                .testTag("install_ready_apk_button")
+                        ) {
+                            Icon(
+                                imageVector = if (apkInstallState.needsInstallPermission) {
+                                    Icons.Rounded.Security
+                                } else {
+                                    Icons.Rounded.InstallMobile
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (apkInstallState.needsInstallPermission) {
+                                    stringResource(R.string.update_grant_install_permission)
+                                } else {
+                                    stringResource(R.string.update_install_now_cta)
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                is ApkInstallState.SignatureMismatch -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(HotCrimson.copy(alpha = 0.14f))
+                            .border(1.dp, HotCrimson.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = HotCrimson,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.update_signature_mismatch_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = PureWhite
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.update_signature_mismatch_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PureWhite.copy(alpha = 0.9f),
+                            lineHeight = 18.sp
+                        )
+                        Text(
+                            text = "Huidig: ${apkInstallState.installedFingerprint}  •  Update: ${apkInstallState.downloadedFingerprint}",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 11.sp,
+                            color = MutedSlate
+                        )
+                        Button(
+                            onClick = onCreateBackupFirst,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = VoltLime,
+                                contentColor = VoltLimeDark
+                            ),
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("update_backup_before_reinstall_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Save,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.update_backup_first_cta),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                is ApkInstallState.Error -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(HotCrimson.copy(alpha = 0.14f))
+                                .border(1.dp, HotCrimson.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = HotCrimson,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = apkInstallState.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PureWhite
+                            )
+                        }
+                        Button(
+                            onClick = onStartInAppUpdate,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = VoltLime,
+                                contentColor = VoltLimeDark
+                            ),
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("retry_in_app_update_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.ai_retry_button),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             }
 
             OutlinedButton(

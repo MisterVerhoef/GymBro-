@@ -174,6 +174,16 @@
     <string name="update_status_available">Update beschikbaar</string>
     <string name="update_status_not_configured">Repo instellen</string>
     <string name="cd_dismiss_update_banner">Update-melding sluiten</string>
+    <string name="update_in_app_cta">Direct updaten (in app)</string>
+    <string name="update_downloading_title">Update downloaden…</string>
+    <string name="update_verifying_title">APK &amp; handtekening verifiëren…</string>
+    <string name="update_ready_verified">v%1$s geverifieerd (SHA-256 &amp; handtekening OK) — klaar om direct bij te werken.</string>
+    <string name="update_ready_install">v%1$s gedownload — klaar om direct bij te werken zonder gegevensverlies.</string>
+    <string name="update_grant_install_permission">Toestemming geven &amp; installeren</string>
+    <string name="update_install_now_cta">Nu installeren</string>
+    <string name="update_signature_mismatch_title">Eenmalige herinstallatie nodig</string>
+    <string name="update_signature_mismatch_body">Deze release is met een andere sleutel ondertekend dan je huidige installatie (bijv. overstap van AI Studio-build naar GitHub Release). Maak eerst een JSON back-up, verwijder de oude app eenmalig en installeer deze versie. Alle volgende GitHub-updates werken daarna direct in de app zonder verwijderen.</string>
+    <string name="update_backup_first_cta">Eerst JSON back-up maken</string>
 
     <!-- GymBro AI Coach -->
     <string name="ai_coach_fab_label">AI Coach</string>

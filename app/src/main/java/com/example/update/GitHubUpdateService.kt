@@ -59,7 +59,8 @@ data class ReleaseInfo(
     val publishedDate: String,
     val releaseUrl: String,
     val apkDownloadUrl: String?,
-    val apkSizeBytes: Long
+    val apkSizeBytes: Long,
+    val sha256AssetUrl: String? = null
 ) {
     /** Primary URL opened via Intent.ACTION_VIEW (direct APK link if present, else release page). */
     val primaryDownloadUrl: String
@@ -196,6 +197,14 @@ class AppUpdateRepository(
                 asset.name.endsWith(".apk", ignoreCase = true) &&
                     asset.browserDownloadUrl.startsWith("https://", ignoreCase = true)
             }
+            val sha256Asset = dto.assets.firstOrNull { asset ->
+                asset.name.endsWith(".sha256", ignoreCase = true) &&
+                    asset.browserDownloadUrl.startsWith("https://", ignoreCase = true) &&
+                    (apkAsset == null || asset.name.startsWith(apkAsset.name, ignoreCase = true))
+            } ?: dto.assets.firstOrNull { asset ->
+                asset.name.endsWith(".sha256", ignoreCase = true) &&
+                    asset.browserDownloadUrl.startsWith("https://", ignoreCase = true)
+            }
 
             val formattedDate = dto.publishedAt
                 ?.takeIf { it.length >= 10 }
@@ -213,7 +222,8 @@ class AppUpdateRepository(
                 publishedDate = formattedDate,
                 releaseUrl = dto.htmlUrl.ifBlank { "https://github.com/$owner/$repo/releases/latest" },
                 apkDownloadUrl = apkAsset?.browserDownloadUrl,
-                apkSizeBytes = apkAsset?.size ?: 0L
+                apkSizeBytes = apkAsset?.size ?: 0L,
+                sha256AssetUrl = sha256Asset?.browserDownloadUrl
             )
 
             UpdateStatus.UpdateAvailable(releaseInfo)

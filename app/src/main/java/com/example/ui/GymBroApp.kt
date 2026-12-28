@@ -172,6 +172,7 @@ fun GymBroApp(viewModel: GymBroViewModel) {
     val completedWorkoutReport by viewModel.completedWorkoutReport.collectAsStateWithLifecycle()
     val themeState by viewModel.themeState.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val apkInstallState by viewModel.apkInstallState.collectAsStateWithLifecycle()
     val aiCoachState by viewModel.aiCoachState.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
     var showThemeSheet by remember { mutableStateOf(false) }
@@ -230,6 +231,7 @@ fun GymBroApp(viewModel: GymBroViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.syncRestTimerOnResume()
+                viewModel.refreshInstallPermissionOnResume(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -579,7 +581,20 @@ fun GymBroApp(viewModel: GymBroViewModel) {
             UpdateReleaseDetailSheet(
                 currentVersion = updateState.currentVersion,
                 release = availableRelease,
-                onDismiss = { showUpdateReleaseSheet = false }
+                apkInstallState = apkInstallState,
+                onStartInAppUpdate = { viewModel.startInAppUpdate(context) },
+                onCancelInAppUpdate = viewModel::cancelInAppUpdate,
+                onInstallReadyApk = { viewModel.installDownloadedApk(context) },
+                onOpenInstallPermission = { viewModel.openInstallPermissionSettings(context) },
+                onCreateBackupFirst = {
+                    val stamp = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+                        .format(java.util.Date())
+                    exportBackupLauncher.launch("gymbro-backup-$stamp.json")
+                },
+                onDismiss = {
+                    showUpdateReleaseSheet = false
+                    viewModel.resetApkInstallState()
+                }
             )
         }
 

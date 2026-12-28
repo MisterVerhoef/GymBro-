@@ -338,6 +338,20 @@ class GymBroLogicTest {
             null,
             com.example.update.SemVerComparator.normalizeGitHubRepo("onlyowner")
         )
+
+        val validSha = "a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0"
+        assertEquals(
+            validSha,
+            com.example.update.InAppApkUpdater.parseSha256Hex("$validSha  GymBro-v1.1.0.apk\n")
+        )
+        assertEquals(
+            null,
+            com.example.update.InAppApkUpdater.parseSha256Hex("not-a-sha256")
+        )
+        assertEquals(
+            "A1:B2:C3:D4:E5:F6:07:18",
+            com.example.update.InAppApkUpdater.formatShortFingerprint(validSha)
+        )
     }
 
     @Test

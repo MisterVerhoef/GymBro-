@@ -31,7 +31,9 @@ import com.example.ui.theme.CustomThemeColors
 import com.example.ui.theme.GymBroThemePreset
 import com.example.ui.theme.GymBroThemeState
 import com.example.ui.theme.currentGymBroPalette
+import com.example.update.ApkInstallState
 import com.example.update.AppUpdateRepository
+import com.example.update.InAppApkUpdater
 import com.example.update.UpdateStatus
 import com.example.update.UpdateUiState
 import kotlinx.coroutines.CancellationException
@@ -108,8 +110,13 @@ class GymBroViewModel(
     private val _themeState = MutableStateFlow(themePreferences.loadThemeState())
     val themeState: StateFlow<GymBroThemeState> = _themeState.asStateFlow()
 
+    private val apkUpdater = InAppApkUpdater(appContext)
+
     private val _updateState = MutableStateFlow(updateRepository.loadInitialState())
     val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
+
+    private val _apkInstallState = MutableStateFlow<ApkInstallState>(ApkInstallState.Idle)
+    val apkInstallState: StateFlow<ApkInstallState> = _apkInstallState.asStateFlow()
 
     private val _aiCoachState = MutableStateFlow(AiCoachUiState())
     val aiCoachState: StateFlow<AiCoachUiState> = _aiCoachState.asStateFlow()
@@ -141,6 +148,8 @@ class GymBroViewModel(
     private var workoutElapsedJob: Job? = null
     private var aiJob: Job? = null
     private var updateCheckJob: Job? = null
+    private var apkDownloadJob: Job? = null
+    private var waitingForInstallPermission: Boolean = false
 
     val allExercises: StateFlow<List<Exercise>> = repository.allExercises
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -830,6 +839,101 @@ class GymBroViewModel(
         val tag = _updateState.value.availableRelease?.tagName ?: return
         updateRepository.dismissBannerForTag(tag)
         _updateState.update { it.copy(dismissedBannerTag = tag) }
+    }
+
+    fun startInAppUpdate(launcherContext: Context) {
+        val release = _updateState.value.availableRelease ?: return
+        if (release.apkDownloadUrl.isNullOrBlank()) {
+            _apkInstallState.value = ApkInstallState.Error(
+                "Deze release bevat geen direct .apk-bestand. Open de release op GitHub."
+            )
+            return
+        }
+        apkDownloadJob?.cancel()
+        waitingForInstallPermission = false
+        _apkInstallState.value = ApkInstallState.Downloading(
+            downloadedBytes = 0L,
+            totalBytes = release.apkSizeBytes,
+            progress = if (release.apkSizeBytes > 0L) 0f else null
+        )
+        apkDownloadJob = viewModelScope.launch {
+            val result = apkUpdater.downloadAndVerifyApk(
+                release = release,
+                onProgress = { downloaded, total, progress ->
+                    _apkInstallState.value = ApkInstallState.Downloading(
+                        downloadedBytes = downloaded,
+                        totalBytes = total,
+                        progress = progress
+                    )
+                },
+                onVerifying = {
+                    _apkInstallState.value = ApkInstallState.Verifying
+                }
+            )
+            _apkInstallState.value = result
+            if (result is ApkInstallState.ReadyToInstall && !result.needsInstallPermission) {
+                val launched = apkUpdater.launchSystemInstaller(launcherContext, result.apkFilePath)
+                if (!launched) {
+                    _snackbarMessage.value = "Kon Android-installatiescherm niet openen."
+                }
+            }
+        }
+    }
+
+    fun cancelInAppUpdate() {
+        apkDownloadJob?.cancel()
+        apkDownloadJob = null
+        waitingForInstallPermission = false
+        _apkInstallState.value = ApkInstallState.Idle
+    }
+
+    fun installDownloadedApk(launcherContext: Context) {
+        val state = _apkInstallState.value
+        val apkPath = when (state) {
+            is ApkInstallState.ReadyToInstall -> state.apkFilePath
+            is ApkInstallState.SignatureMismatch -> state.apkFilePath
+            else -> return
+        }
+        if (!apkUpdater.canRequestPackageInstalls()) {
+            openInstallPermissionSettings(launcherContext)
+            return
+        }
+        val launched = apkUpdater.launchSystemInstaller(launcherContext, apkPath)
+        if (!launched) {
+            _snackbarMessage.value = "Kon Android-installatiescherm niet openen."
+        }
+    }
+
+    fun openInstallPermissionSettings(launcherContext: Context) {
+        waitingForInstallPermission = true
+        val opened = apkUpdater.openInstallUnknownAppsSettings(launcherContext)
+        if (!opened) {
+            waitingForInstallPermission = false
+            _snackbarMessage.value = "Open Instellingen → Apps → GymBro → Onbekende apps installeren."
+        }
+    }
+
+    fun refreshInstallPermissionOnResume(launcherContext: Context) {
+        val current = _apkInstallState.value
+        if (current is ApkInstallState.ReadyToInstall) {
+            val canInstall = apkUpdater.canRequestPackageInstalls()
+            if (current.needsInstallPermission && canInstall) {
+                _apkInstallState.value = current.copy(needsInstallPermission = false)
+                if (waitingForInstallPermission) {
+                    waitingForInstallPermission = false
+                    apkUpdater.launchSystemInstaller(launcherContext, current.apkFilePath)
+                }
+            }
+        }
+    }
+
+    fun resetApkInstallState() {
+        if (_apkInstallState.value !is ApkInstallState.Downloading &&
+            _apkInstallState.value !is ApkInstallState.Verifying
+        ) {
+            waitingForInstallPermission = false
+            _apkInstallState.value = ApkInstallState.Idle
+        }
     }
 
     // ==================== GYMBRO AI COACH (FIREBASE AI LOGIC) ====================

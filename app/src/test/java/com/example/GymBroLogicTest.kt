@@ -27,7 +27,7 @@ class GymBroLogicTest {
     @Test
     fun `seeded exercise catalog covers all muscle groups with valid data`() {
         val exercises = ExerciseCatalogSeeder.buildDefaultExercises().map { it.toDomain() }
-        assertTrue("Expected at least 60 exercises, found ${exercises.size}", exercises.size >= 60)
+        assertTrue("Expected 100 exercises, found ${exercises.size}", exercises.size >= 100)
 
         val uniqueIds = exercises.map { it.id }.toSet()
         assertEquals("Exercise IDs must be unique", exercises.size, uniqueIds.size)
@@ -53,18 +53,31 @@ class GymBroLogicTest {
             "cable_reverse_curl",
             "cable_tricep_kickback",
             "cable_pull_through",
-            "cable_woodchopper"
+            "cable_woodchopper",
+            "machine_chest_press",
+            "pendulum_squat",
+            "belt_squat",
+            "front_squat",
+            "sumo_deadlift",
+            "bulgarian_split_squat",
+            "pendlay_row",
+            "chin_up",
+            "pistol_squat",
+            "nordic_hamstring_curl",
+            "farmers_walk",
+            "turkish_get_up",
+            "external_rotation",
+            "bird_dog",
+            "side_plank",
+            "copenhagen_plank"
         ).forEach { expectedId ->
             assertTrue("Expected built-in exercise '$expectedId' in catalog", expectedId in uniqueIds)
         }
 
-        val cableSupportedCount = exercises.count { ex ->
-            ex.variations.any { it.equipment == EquipmentVariation.CABLE }
+        EquipmentVariation.entries.forEach { equipment ->
+            val count = exercises.count { ex -> ex.variations.any { it.equipment == equipment } }
+            assertTrue("Expected at least 10 exercises for ${equipment.name}, found $count", count >= 10)
         }
-        assertTrue(
-            "Expected at least 55 exercises with CABLE variation, found $cableSupportedCount",
-            cableSupportedCount >= 55
-        )
 
         val representedMuscles = exercises.map { it.primaryMuscle }.toSet()
         assertEquals("All 8 muscle groups must have exercises", MuscleGroup.entries.toSet(), representedMuscles)
@@ -543,5 +556,49 @@ class GymBroLogicTest {
         assertEquals(82.5, restored.bodyWeightLogs.first().weightKg, 0.01)
         assertEquals(8, restored.sessions.first().setLogs.first().rpe)
         assertEquals("CYBER_VOLT", restored.theme?.presetName)
+    }
+
+    @Test
+    fun `background rest timer stays accurate across elapsed time jumps, pause, +15s, and single completion alert`() {
+        var fakeElapsedMs = 10_000L
+        com.example.timer.RestTimerController.resetForTest(
+            elapsedProvider = { fakeElapsedMs },
+            wallProvider = { 1_700_000_000_000L + fakeElapsedMs }
+        )
+
+        com.example.timer.RestTimerController.start("Bench Press", 90)
+        assertEquals(90, com.example.timer.RestTimerController.state.value.remainingSeconds)
+        assertTrue(com.example.timer.RestTimerController.state.value.isRunning)
+
+        // Simulate 65 seconds passing while app is backgrounded / phone screen is off
+        fakeElapsedMs += 65_000L
+        assertFalse(com.example.timer.RestTimerController.syncTick())
+        assertEquals(25, com.example.timer.RestTimerController.state.value.remainingSeconds)
+
+        // Pause timer and verify time passing while paused does NOT reduce remaining seconds
+        com.example.timer.RestTimerController.toggleRunning()
+        assertFalse(com.example.timer.RestTimerController.state.value.isRunning)
+        fakeElapsedMs += 40_000L
+        assertFalse(com.example.timer.RestTimerController.syncTick())
+        assertEquals(25, com.example.timer.RestTimerController.state.value.remainingSeconds)
+
+        // Add +15s while paused -> 40s, then resume
+        assertFalse(com.example.timer.RestTimerController.addSeconds(15))
+        assertEquals(40, com.example.timer.RestTimerController.state.value.remainingSeconds)
+        com.example.timer.RestTimerController.toggleRunning()
+        assertTrue(com.example.timer.RestTimerController.state.value.isRunning)
+
+        // Advance 40 seconds -> finishes cleanly and fires completion alert token exactly once
+        fakeElapsedMs += 40_000L
+        assertTrue(com.example.timer.RestTimerController.syncTick())
+        val finishedState = com.example.timer.RestTimerController.state.value
+        assertEquals(0, finishedState.remainingSeconds)
+        assertFalse(finishedState.isRunning)
+        assertTrue(finishedState.isFinished)
+        assertEquals(1, finishedState.completionCount)
+
+        // Deduplicated alert consumption prevents double beep between Service and Compose UI
+        assertTrue(com.example.timer.RestTimerController.consumeAlertIfNeeded(1))
+        assertFalse(com.example.timer.RestTimerController.consumeAlertIfNeeded(1))
     }
 }

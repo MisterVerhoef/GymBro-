@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
         val updateRepository = AppUpdateRepository(UpdatePreferences(applicationContext))
         val aiService = GymBroAiService()
         val viewModelFactory = GymBroViewModel.Factory(
+            appContext = applicationContext,
             repository = repository,
             themePreferences = themePreferences,
             updateRepository = updateRepository,

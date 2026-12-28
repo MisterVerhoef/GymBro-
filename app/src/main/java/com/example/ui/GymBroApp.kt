@@ -58,11 +58,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
+import com.example.timer.RestTimerController
+import com.example.timer.RestTimerForegroundService
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -152,6 +160,7 @@ fun GymBroApp(viewModel: GymBroViewModel) {
     val filteredExercises by viewModel.filteredExercises.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val selectedMuscle by viewModel.selectedMuscle.collectAsStateWithLifecycle()
+    val selectedEquipment by viewModel.selectedEquipment.collectAsStateWithLifecycle()
     val lowerBackFriendlyOnly by viewModel.lowerBackFriendlyOnly.collectAsStateWithLifecycle()
     val restTimer by viewModel.restTimer.collectAsStateWithLifecycle()
     val recentSessions by viewModel.recentSessions.collectAsStateWithLifecycle()
@@ -195,9 +204,44 @@ fun GymBroApp(viewModel: GymBroViewModel) {
         }
     }
 
-    // Trigger haptic + sound alert when rest timer hits 00:00
+    var hasPromptedNotificationPermission by rememberSaveable { mutableStateOf(false) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.syncRestTimerNotificationService()
+        }
+    }
+
+    LaunchedEffect(restTimer.isRunning) {
+        if (restTimer.isRunning &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !hasPromptedNotificationPermission &&
+            !RestTimerForegroundService.hasNotificationPermission(context)
+        ) {
+            hasPromptedNotificationPermission = true
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    // Re-sync monotonic rest timer immediately whenever the user returns from background / lock screen
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.syncRestTimerOnResume()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Trigger haptic + sound alert when rest timer hits 00:00 (deduplicated with background service)
     LaunchedEffect(restTimer.completionCount) {
-        if (restTimer.completionCount > 0 && restTimer.alertEnabled) {
+        if (restTimer.completionCount > 0 &&
+            restTimer.alertEnabled &&
+            RestTimerController.consumeAlertIfNeeded(restTimer.completionCount)
+        ) {
             RestTimerFeedbackHelper.triggerRestComplete(context)
         }
     }
@@ -328,12 +372,15 @@ fun GymBroApp(viewModel: GymBroViewModel) {
                                 totalCatalogCount = allExercises.size,
                                 searchQuery = searchQuery,
                                 selectedMuscle = selectedMuscle,
+                                selectedEquipment = selectedEquipment,
                                 lowerBackFriendlyOnly = lowerBackFriendlyOnly,
                                 plans = plans,
                                 userProfile = userProfile,
                                 onSearchQueryChange = viewModel::updateSearchQuery,
                                 onSelectMuscle = viewModel::selectMuscleFilter,
+                                onSelectEquipment = viewModel::selectEquipmentFilter,
                                 onToggleLowerBackFriendly = viewModel::toggleLowerBackFriendly,
+                                onResetFilters = viewModel::resetCatalogFilters,
                                 onOpenExercise = { exerciseId ->
                                     navController.navigate("exercise_detail/$exerciseId")
                                 },

@@ -110,7 +110,11 @@ enum class AnimationMotionType {
     CALF_RAISE,
     OVERHEAD_TRICEP_EXT,
     SHRUG,
-    GLUTE_KICKBACK;
+    GLUTE_KICKBACK,
+    SIDE_PLANK,
+    EXTERNAL_ROTATION,
+    FARMERS_CARRY,
+    BIRD_DOG;
 
     companion object {
         fun fromCode(code: String): AnimationMotionType =

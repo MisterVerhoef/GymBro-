@@ -1,11 +1,14 @@
 package com.example.ui
 
 import android.content.ContentResolver
+import android.content.Context
 import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.timer.RestTimerController
+import com.example.timer.RestTimerForegroundService
 import com.example.ai.AiCoachMessage
 import com.example.ai.AiCoachUiState
 import com.example.ai.AiPlanRequest
@@ -55,7 +58,9 @@ data class RestTimerState(
     val remainingSeconds: Int = 90,
     val isRunning: Boolean = false,
     val alertEnabled: Boolean = true,
-    val completionCount: Int = 0
+    val completionCount: Int = 0,
+    val endElapsedRealtimeMs: Long? = null,
+    val endWallClockMs: Long? = null
 ) {
     val progress: Float
         get() = if (totalSeconds <= 0) 0f else (remainingSeconds.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f)
@@ -93,6 +98,7 @@ data class ActiveWorkoutState(
 }
 
 class GymBroViewModel(
+    private val appContext: Context,
     private val repository: GymBroRepository,
     private val themePreferences: ThemePreferences,
     private val updateRepository: AppUpdateRepository,
@@ -114,11 +120,13 @@ class GymBroViewModel(
     private val _selectedMuscle = MutableStateFlow<MuscleGroup?>(null)
     val selectedMuscle: StateFlow<MuscleGroup?> = _selectedMuscle.asStateFlow()
 
+    private val _selectedEquipment = MutableStateFlow<EquipmentVariation?>(null)
+    val selectedEquipment: StateFlow<EquipmentVariation?> = _selectedEquipment.asStateFlow()
+
     private val _lowerBackFriendlyOnly = MutableStateFlow(false)
     val lowerBackFriendlyOnly: StateFlow<Boolean> = _lowerBackFriendlyOnly.asStateFlow()
 
-    private val _restTimer = MutableStateFlow(RestTimerState())
-    val restTimer: StateFlow<RestTimerState> = _restTimer.asStateFlow()
+    val restTimer: StateFlow<RestTimerState> = RestTimerController.state
 
     private val _activeWorkout = MutableStateFlow<ActiveWorkoutState?>(null)
     val activeWorkout: StateFlow<ActiveWorkoutState?> = _activeWorkout.asStateFlow()
@@ -141,13 +149,16 @@ class GymBroViewModel(
         repository.allExercises,
         _searchQuery,
         _selectedMuscle,
+        _selectedEquipment,
         _lowerBackFriendlyOnly
-    ) { exercises, query, muscle, lowBackSafe ->
+    ) { exercises, query, muscle, equipment, lowBackSafe ->
         val normalizedQuery = query.trim().lowercase()
         exercises.filter { exercise ->
             val matchesMuscle = muscle == null ||
                 exercise.primaryMuscle == muscle ||
                 muscle in exercise.secondaryMuscles
+            val matchesEquipment = equipment == null ||
+                exercise.variations.any { it.equipment == equipment }
             val matchesSafety = !lowBackSafe || exercise.isLowerBackFriendly
             val matchesQuery = normalizedQuery.isEmpty() ||
                 exercise.name.lowercase().contains(normalizedQuery) ||
@@ -160,7 +171,7 @@ class GymBroViewModel(
                         it.equipment.name.lowercase().contains(normalizedQuery) ||
                         it.note.lowercase().contains(normalizedQuery)
                 }
-            matchesMuscle && matchesSafety && matchesQuery
+            matchesMuscle && matchesEquipment && matchesSafety && matchesQuery
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -229,13 +240,25 @@ class GymBroViewModel(
         _selectedMuscle.value = if (_selectedMuscle.value == muscle) null else muscle
     }
 
+    fun selectEquipmentFilter(equipment: EquipmentVariation?) {
+        _selectedEquipment.value = if (_selectedEquipment.value == equipment) null else equipment
+    }
+
     fun applyMuscleFilterExact(muscle: MuscleGroup) {
         _selectedMuscle.value = muscle
+        _selectedEquipment.value = null
         _searchQuery.value = ""
     }
 
     fun toggleLowerBackFriendly() {
         _lowerBackFriendlyOnly.update { !it }
+    }
+
+    fun resetCatalogFilters() {
+        _searchQuery.value = ""
+        _selectedMuscle.value = null
+        _selectedEquipment.value = null
+        _lowerBackFriendlyOnly.value = false
     }
 
     fun consumeSnackbar() {
@@ -684,36 +707,22 @@ class GymBroViewModel(
         }
     }
 
-    // ==================== REST TIMER WITH HAPTIC/SOUND ALERT ====================
+    // ==================== BACKGROUND-CAPABLE REST TIMER ====================
 
     fun startRestTimer(exerciseName: String, seconds: Int) {
-        val safeSeconds = seconds.coerceIn(15, 600)
-        _restTimer.update { prev ->
-            prev.copy(
-                isVisible = true,
-                exerciseName = exerciseName,
-                totalSeconds = safeSeconds,
-                remainingSeconds = safeSeconds,
-                isRunning = true
-            )
-        }
+        RestTimerController.start(exerciseName, seconds)
+        RestTimerForegroundService.syncWithService(appContext)
         launchCountdownLoop()
     }
 
     fun toggleRestTimerAlerts() {
-        _restTimer.update { it.copy(alertEnabled = !it.alertEnabled) }
+        RestTimerController.toggleAlerts()
     }
 
     fun toggleRestTimerRunning() {
-        val current = _restTimer.value
-        if (!current.isVisible) return
-        if (current.remainingSeconds == 0) {
-            resetRestTimer()
-            return
-        }
-        val nextRunning = !current.isRunning
-        _restTimer.update { it.copy(isRunning = nextRunning) }
-        if (nextRunning) {
+        RestTimerController.toggleRunning()
+        RestTimerForegroundService.syncWithService(appContext)
+        if (RestTimerController.state.value.isRunning) {
             launchCountdownLoop()
         } else {
             timerJob?.cancel()
@@ -721,52 +730,44 @@ class GymBroViewModel(
     }
 
     fun addRestSeconds(delta: Int) {
-        _restTimer.update { state ->
-            val updatedRemaining = (state.remainingSeconds + delta).coerceIn(0, 600)
-            val updatedTotal = maxOf(state.totalSeconds, updatedRemaining)
-            state.copy(
-                totalSeconds = updatedTotal,
-                remainingSeconds = updatedRemaining
-            )
+        RestTimerController.addSeconds(delta)
+        RestTimerForegroundService.syncWithService(appContext)
+        if (RestTimerController.state.value.isRunning) {
+            launchCountdownLoop()
         }
     }
 
     fun resetRestTimer() {
-        _restTimer.update {
-            it.copy(
-                remainingSeconds = it.totalSeconds,
-                isRunning = true
-            )
-        }
+        RestTimerController.reset()
+        RestTimerForegroundService.syncWithService(appContext)
         launchCountdownLoop()
     }
 
     fun dismissRestTimer() {
         timerJob?.cancel()
-        _restTimer.update {
-            RestTimerState(alertEnabled = it.alertEnabled, completionCount = it.completionCount)
+        RestTimerController.dismiss()
+        RestTimerForegroundService.syncWithService(appContext)
+    }
+
+    fun syncRestTimerOnResume() {
+        RestTimerController.syncTick()
+        if (RestTimerController.state.value.isRunning) {
+            launchCountdownLoop()
         }
+    }
+
+    fun syncRestTimerNotificationService() {
+        RestTimerForegroundService.syncWithService(appContext)
     }
 
     private fun launchCountdownLoop() {
         timerJob?.cancel()
         timerJob = viewModelScope.launch {
             while (true) {
-                delay(1000L)
-                val current = _restTimer.value
+                delay(350L)
+                RestTimerController.syncTick()
+                val current = RestTimerController.state.value
                 if (!current.isRunning || !current.isVisible) break
-                if (current.remainingSeconds <= 1) {
-                    _restTimer.update {
-                        it.copy(
-                            remainingSeconds = 0,
-                            isRunning = false,
-                            completionCount = it.completionCount + 1
-                        )
-                    }
-                    break
-                } else {
-                    _restTimer.update { it.copy(remainingSeconds = it.remainingSeconds - 1) }
-                }
             }
         }
     }
@@ -1061,6 +1062,7 @@ class GymBroViewModel(
     }
 
     class Factory(
+        private val appContext: Context,
         private val repository: GymBroRepository,
         private val themePreferences: ThemePreferences,
         private val updateRepository: AppUpdateRepository,
@@ -1069,6 +1071,7 @@ class GymBroViewModel(
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             return GymBroViewModel(
+                appContext = appContext.applicationContext,
                 repository = repository,
                 themePreferences = themePreferences,
                 updateRepository = updateRepository,

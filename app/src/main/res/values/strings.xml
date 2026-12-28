@@ -37,13 +37,23 @@
     <string name="timer_add_15">+15s</string>
     <string name="timer_reset">Reset</string>
     <string name="timer_close">Sluiten</string>
+    <string name="timer_notif_channel_ongoing">Lopende rusttimer</string>
+    <string name="timer_notif_channel_done">Rusttimer afgelopen</string>
+    <string name="timer_notif_running_title">Rusttimer • %1$s</string>
+    <string name="timer_notif_paused_title">Gepauzeerd • %1$s</string>
+    <string name="timer_notif_action_pause">Pauze</string>
+    <string name="timer_notif_action_resume">Hervat</string>
+    <string name="timer_notif_action_stop">Stop</string>
+    <string name="timer_notif_done_title">Rust voorbij • %1$s</string>
 
     <string name="exercises_title">Oefeningen</string>
     <string name="exercises_search_placeholder">Zoek oefening, spiergroep of materiaal…</string>
     <string name="exercises_filter_all">Alle</string>
+    <string name="exercises_filter_all_equipment">Alle materialen</string>
     <string name="exercises_filter_low_back_safe">Onderrug-vriendelijk</string>
+    <string name="exercises_reset_filters">Filters wissen</string>
     <string name="exercises_empty_title">Geen oefeningen gevonden</string>
-    <string name="exercises_empty_subtitle">Pas je zoekterm of spiergroepfilter aan.</string>
+    <string name="exercises_empty_subtitle">Pas je zoekterm, spiergroep- of materiaalfilter aan.</string>
     <string name="exercises_local_badge">Lokale database</string>
 
     <string name="detail_3d_title">Interactieve 3D-Uitvoering</string>

@@ -199,7 +199,11 @@ private val motionPresetOptions: List<Pair<AnimationMotionType, String>> = listO
     AnimationMotionType.SHRUG to "Shrug (Traps)",
     AnimationMotionType.GLUTE_KICKBACK to "Glute Kickback",
     AnimationMotionType.HIP_THRUST to "Hip Thrust / Brug",
-    AnimationMotionType.PLANK to "Plank / Core"
+    AnimationMotionType.PLANK to "Plank / Core",
+    AnimationMotionType.SIDE_PLANK to "Side Plank",
+    AnimationMotionType.EXTERNAL_ROTATION to "Schouderrotatie",
+    AnimationMotionType.FARMERS_CARRY to "Carry / Walk",
+    AnimationMotionType.BIRD_DOG to "Bird-Dog / Stabiliteit"
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

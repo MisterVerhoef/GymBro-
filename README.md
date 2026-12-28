@@ -8,7 +8,7 @@
 
 ### Trainingsschema's & Oefeningencatalogus
 - **Eigen trainingsschema's**: maak, bewerk, dupliceer en orden je eigen schema's met sets, herhalingen, gewicht, rusttijd en variaties (Barbell, Dumbbell, Cable, Machine, Bodyweight, Kettlebell).
-- **Uitgebreide catalogus + eigen oefeningen**: 60 vooraf ingeladen oefeningen over alle 8 spiergroepen met uitgebreide kabel-, machine- en vrije-gewichtvarianten, plus ondersteuning om je eigen oefeningen toe te voegen.
+- **Uitgebreide catalogus + eigen oefeningen**: 100 vooraf ingeladen oefeningen over alle 8 spiergroepen (krachtmachines, vrije gewichten, kabels, calisthenics, functioneel/kettlebell en warming-up/prehab) met snelle materiaalfilters, plus ondersteuning om je eigen oefeningen toe te voegen.
 - **Interactief 3D-spiermodel & blessurebewaking**: bekijk per oefening de bewegingsanimatie, primaire/secundaire spieren en waarschuwingen voor overbelasting (zoals onderrug, schouders en knieën) met **1-tik veilige alternatieven**.
 
 ### Live Workout Power Tools
@@ -16,7 +16,7 @@
 - **Warm-up sets (`W`) & RPE (6–10)**: markeer opwarmsets zodat ze niet meetellen voor werkvolume of PR's, en leg per werkset je inspanning (RPE) vast.
 - **Live sets aanpassen**: voeg onderweg extra sets toe of verwijder een set zonder je schema te verlaten.
 - **Schijvencalculator & Geschatte 1RM**: visuele halterschijven per kant (metrische schijven) en directe Epley 1RM + rep-max tabel.
-- **Ingebouwde rusttimer**: met snelle +15s knop en optionele geluids-/trilmelding.
+- **Achtergrond-rusttimer**: blijft nauwkeurig doorlopen op de achtergrond en op het vergrendelscherm met live notificatiebediening (`+15s`, Pauze/Hervat, Stop) en een eindmelding met geluid en trilling.
 - **Post-workout PR-overzicht**: direct na afronden een overzicht van je volume, verbroken PR's en een knop voor een directe **AI Coach debrief**.
 
 ### Voortgang, Consistentie & Personalisatie

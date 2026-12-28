@@ -26,11 +26,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Cable
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.material.icons.rounded.LinearScale
+import androidx.compose.material.icons.rounded.PrecisionManufacturing
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SportsGymnastics
 import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
@@ -40,6 +48,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,12 +91,15 @@ fun ExerciseCatalogScreen(
     totalCatalogCount: Int,
     searchQuery: String,
     selectedMuscle: MuscleGroup?,
+    selectedEquipment: EquipmentVariation?,
     lowerBackFriendlyOnly: Boolean,
     plans: List<WorkoutPlanWithItems>,
     userProfile: UserProfile,
     onSearchQueryChange: (String) -> Unit,
     onSelectMuscle: (MuscleGroup?) -> Unit,
+    onSelectEquipment: (EquipmentVariation?) -> Unit,
     onToggleLowerBackFriendly: () -> Unit,
+    onResetFilters: () -> Unit,
     onOpenExercise: (String) -> Unit,
     onAddExerciseToPlan: (
         planId: Long,
@@ -113,6 +125,10 @@ fun ExerciseCatalogScreen(
 ) {
     var quickAddExercise by remember { mutableStateOf<Exercise?>(null) }
     var showCreateCustomSheet by remember { mutableStateOf(false) }
+    val hasActiveFilter = searchQuery.isNotBlank() ||
+        selectedMuscle != null ||
+        selectedEquipment != null ||
+        lowerBackFriendlyOnly
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -138,7 +154,15 @@ fun ExerciseCatalogScreen(
                         color = PureWhite
                     )
                     Text(
-                        text = "${stringResource(R.string.exercises_local_badge)} • $totalCatalogCount",
+                        text = buildString {
+                            append(stringResource(R.string.exercises_local_badge))
+                            append(" • ")
+                            if (hasActiveFilter) {
+                                append("${exercises.size} / $totalCatalogCount")
+                            } else {
+                                append("$totalCatalogCount")
+                            }
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = CyberCyan
                     )
@@ -241,7 +265,37 @@ fun ExerciseCatalogScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Quick Equipment Filter Strip (Kabel, Machine, Barbell, Dumbbell, Kettlebell, Bodyweight, Band)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LiquidGlassChip(
+                    label = stringResource(R.string.exercises_filter_all_equipment),
+                    selected = selectedEquipment == null,
+                    accentColor = CyberCyan,
+                    leadingIcon = Icons.Rounded.AllInclusive,
+                    onClick = { onSelectEquipment(null) },
+                    modifier = Modifier.testTag("filter_equipment_all")
+                )
+                EquipmentVariation.entries.forEach { equipment ->
+                    LiquidGlassChip(
+                        label = equipment.shortLabel,
+                        selected = selectedEquipment == equipment,
+                        accentColor = CyberCyan,
+                        leadingIcon = equipmentFilterIcon(equipment),
+                        onClick = { onSelectEquipment(equipment) },
+                        modifier = Modifier.testTag("filter_equipment_${equipment.name}")
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             if (exercises.isEmpty()) {
                 Box(
@@ -258,7 +312,7 @@ fun ExerciseCatalogScreen(
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
                                 text = stringResource(R.string.exercises_empty_title),
@@ -270,6 +324,32 @@ fun ExerciseCatalogScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (hasActiveFilter) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Button(
+                                    onClick = onResetFilters,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = VoltLime,
+                                        contentColor = VoltLimeDark
+                                    ),
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("reset_catalog_filters_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.exercises_reset_filters),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -296,10 +376,14 @@ fun ExerciseCatalogScreen(
     }
 
     quickAddExercise?.let { exercise ->
+        val preselectedVariation = selectedEquipment
+            ?.takeIf { eq -> exercise.variations.any { it.equipment == eq } }
+            ?: exercise.variations.firstOrNull()?.equipment
+            ?: EquipmentVariation.DUMBBELL
         ExerciseConfigBottomSheet(
             title = stringResource(R.string.detail_add_to_plan),
             exercise = exercise,
-            initialVariation = exercise.variations.firstOrNull()?.equipment ?: EquipmentVariation.DUMBBELL,
+            initialVariation = preselectedVariation,
             initialSets = exercise.defaultSets,
             initialReps = exercise.defaultReps,
             initialWeightKg = exercise.defaultWeightKg,
@@ -520,4 +604,14 @@ private fun ExerciseCatalogCard(
             }
         }
     }
+}
+
+private fun equipmentFilterIcon(equipment: EquipmentVariation): ImageVector = when (equipment) {
+    EquipmentVariation.BARBELL -> Icons.Rounded.FitnessCenter
+    EquipmentVariation.DUMBBELL -> Icons.Rounded.FitnessCenter
+    EquipmentVariation.KETTLEBELL -> Icons.Rounded.SportsGymnastics
+    EquipmentVariation.CABLE -> Icons.Rounded.Cable
+    EquipmentVariation.MACHINE -> Icons.Rounded.PrecisionManufacturing
+    EquipmentVariation.BODYWEIGHT -> Icons.Rounded.AccessibilityNew
+    EquipmentVariation.RESISTANCE_BAND -> Icons.Rounded.LinearScale
 }

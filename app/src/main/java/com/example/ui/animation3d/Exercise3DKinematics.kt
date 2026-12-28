@@ -115,6 +115,12 @@ object Exercise3DKinematics {
             AnimationMotionType.PLANK -> plank(wave)
             AnimationMotionType.HANGING_LEG_RAISE -> hangingLegRaise(wave)
             AnimationMotionType.KETTLEBELL_SWING -> kettlebellSwing(wave)
+            AnimationMotionType.LEG_EXTENSION -> legExtension(wave)
+            AnimationMotionType.LEG_CURL -> legCurl(wave)
+            AnimationMotionType.CALF_RAISE -> calfRaise(wave)
+            AnimationMotionType.OVERHEAD_TRICEP_EXT -> overheadTricepExt(wave)
+            AnimationMotionType.SHRUG -> shrug(wave)
+            AnimationMotionType.GLUTE_KICKBACK -> gluteKickback(wave)
         }
     }
 
@@ -752,5 +758,133 @@ object Exercise3DKinematics {
             rightHand = Vec3(0.08f, 0.54f, 0.64f)
         )
         return hinge.lerp(swingTop, t, t)
+    }
+
+    private fun legExtension(t: Float): RigPose3D {
+        val bent = RigPose3D(
+            head = Vec3(0f, 0.50f, -0.22f),
+            neck = Vec3(0f, 0.34f, -0.22f),
+            chest = Vec3(0f, 0.16f, -0.22f),
+            lowerBack = Vec3(0f, -0.08f, -0.22f),
+            pelvis = Vec3(0f, -0.22f, -0.18f),
+            leftShoulder = Vec3(-0.24f, 0.28f, -0.22f),
+            rightShoulder = Vec3(0.24f, 0.28f, -0.22f),
+            leftElbow = Vec3(-0.28f, -0.02f, -0.16f),
+            rightElbow = Vec3(0.28f, -0.02f, -0.16f),
+            leftHand = Vec3(-0.28f, -0.26f, -0.06f),
+            rightHand = Vec3(0.28f, -0.26f, -0.06f),
+            leftHip = Vec3(-0.16f, -0.22f, -0.18f),
+            rightHip = Vec3(0.16f, -0.22f, -0.18f),
+            leftKnee = Vec3(-0.18f, -0.24f, 0.28f),
+            rightKnee = Vec3(0.18f, -0.24f, 0.28f),
+            leftFoot = Vec3(-0.18f, -0.74f, 0.20f),
+            rightFoot = Vec3(0.18f, -0.74f, 0.20f),
+            propType = ScenePropType.FLAT_BENCH
+        )
+        val extended = bent.copy(
+            leftFoot = Vec3(-0.18f, -0.22f, 0.78f),
+            rightFoot = Vec3(0.18f, -0.22f, 0.78f)
+        )
+        return bent.lerp(extended, t, t)
+    }
+
+    private fun legCurl(t: Float): RigPose3D {
+        val straight = RigPose3D(
+            head = Vec3(0f, -0.10f, -0.66f),
+            neck = Vec3(0f, -0.16f, -0.50f),
+            chest = Vec3(0f, -0.20f, -0.26f),
+            lowerBack = Vec3(0f, -0.22f, 0.00f),
+            pelvis = Vec3(0f, -0.22f, 0.20f),
+            leftShoulder = Vec3(-0.24f, -0.20f, -0.36f),
+            rightShoulder = Vec3(0.24f, -0.20f, -0.36f),
+            leftElbow = Vec3(-0.30f, -0.30f, -0.52f),
+            rightElbow = Vec3(0.30f, -0.30f, -0.52f),
+            leftHand = Vec3(-0.22f, -0.34f, -0.66f),
+            rightHand = Vec3(0.22f, -0.34f, -0.66f),
+            leftHip = Vec3(-0.15f, -0.22f, 0.20f),
+            rightHip = Vec3(0.15f, -0.22f, 0.20f),
+            leftKnee = Vec3(-0.16f, -0.26f, 0.62f),
+            rightKnee = Vec3(0.16f, -0.26f, 0.62f),
+            leftFoot = Vec3(-0.16f, -0.30f, 1.02f),
+            rightFoot = Vec3(0.16f, -0.30f, 1.02f),
+            propType = ScenePropType.FLAT_BENCH
+        )
+        val curled = straight.copy(
+            leftFoot = Vec3(-0.16f, 0.14f, 0.42f),
+            rightFoot = Vec3(0.16f, 0.14f, 0.42f)
+        )
+        return straight.lerp(curled, t, t)
+    }
+
+    private fun calfRaise(t: Float): RigPose3D {
+        val base = standingBase()
+        val lift = 0.13f
+        val raised = base.copy(
+            head = base.head.copy(y = base.head.y + lift),
+            neck = base.neck.copy(y = base.neck.y + lift),
+            chest = base.chest.copy(y = base.chest.y + lift),
+            lowerBack = base.lowerBack.copy(y = base.lowerBack.y + lift),
+            pelvis = base.pelvis.copy(y = base.pelvis.y + lift),
+            leftShoulder = base.leftShoulder.copy(y = base.leftShoulder.y + lift),
+            rightShoulder = base.rightShoulder.copy(y = base.rightShoulder.y + lift),
+            leftElbow = base.leftElbow.copy(y = base.leftElbow.y + lift),
+            rightElbow = base.rightElbow.copy(y = base.rightElbow.y + lift),
+            leftHand = base.leftHand.copy(y = base.leftHand.y + lift),
+            rightHand = base.rightHand.copy(y = base.rightHand.y + lift),
+            leftHip = base.leftHip.copy(y = base.leftHip.y + lift),
+            rightHip = base.rightHip.copy(y = base.rightHip.y + lift),
+            leftKnee = base.leftKnee.copy(y = base.leftKnee.y + lift),
+            rightKnee = base.rightKnee.copy(y = base.rightKnee.y + lift),
+            leftFoot = base.leftFoot.copy(y = -0.92f, z = 0.08f),
+            rightFoot = base.rightFoot.copy(y = -0.92f, z = 0.08f)
+        )
+        return base.lerp(raised, t, t)
+    }
+
+    private fun overheadTricepExt(t: Float): RigPose3D {
+        val stretched = standingBase().copy(
+            leftElbow = Vec3(-0.18f, 0.86f, 0.06f),
+            rightElbow = Vec3(0.18f, 0.86f, 0.06f),
+            leftHand = Vec3(-0.10f, 0.62f, -0.14f),
+            rightHand = Vec3(0.10f, 0.62f, -0.14f)
+        )
+        val extended = stretched.copy(
+            leftElbow = Vec3(-0.16f, 0.90f, 0.06f),
+            rightElbow = Vec3(0.16f, 0.90f, 0.06f),
+            leftHand = Vec3(-0.10f, 1.20f, 0.04f),
+            rightHand = Vec3(0.10f, 1.20f, 0.04f)
+        )
+        return stretched.lerp(extended, t, t)
+    }
+
+    private fun shrug(t: Float): RigPose3D {
+        val base = standingBase()
+        val lifted = base.copy(
+            leftShoulder = base.leftShoulder.copy(y = base.leftShoulder.y + 0.11f),
+            rightShoulder = base.rightShoulder.copy(y = base.rightShoulder.y + 0.11f),
+            leftElbow = base.leftElbow.copy(y = base.leftElbow.y + 0.10f),
+            rightElbow = base.rightElbow.copy(y = base.rightElbow.y + 0.10f),
+            leftHand = base.leftHand.copy(y = base.leftHand.y + 0.10f),
+            rightHand = base.rightHand.copy(y = base.rightHand.y + 0.10f)
+        )
+        return base.lerp(lifted, t, t)
+    }
+
+    private fun gluteKickback(t: Float): RigPose3D {
+        val start = standingBase().copy(
+            head = Vec3(0f, 0.78f, 0.16f),
+            neck = Vec3(0f, 0.62f, 0.14f),
+            chest = Vec3(0f, 0.44f, 0.10f),
+            leftElbow = Vec3(-0.22f, 0.46f, 0.34f),
+            rightElbow = Vec3(0.22f, 0.46f, 0.34f),
+            leftHand = Vec3(-0.18f, 0.44f, 0.58f),
+            rightHand = Vec3(0.18f, 0.44f, 0.58f),
+            propType = ScenePropType.CABLE_MID
+        )
+        val kicked = start.copy(
+            rightKnee = Vec3(0.16f, -0.34f, -0.34f),
+            rightFoot = Vec3(0.16f, -0.46f, -0.76f)
+        )
+        return start.lerp(kicked, t, t)
     }
 }

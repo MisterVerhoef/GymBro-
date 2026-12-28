@@ -8,7 +8,7 @@
 
 ### Trainingsschema's & Oefeningencatalogus
 - **Eigen trainingsschema's**: maak, bewerk, dupliceer en orden je eigen schema's met sets, herhalingen, gewicht, rusttijd en variaties (Barbell, Dumbbell, Cable, Machine, Bodyweight, Kettlebell).
-- **Uitgebreide catalogus + eigen oefeningen**: 24+ vooraf ingeladen oefeningen over alle 8 spiergroepen, plus ondersteuning om je eigen oefeningen toe te voegen.
+- **Uitgebreide catalogus + eigen oefeningen**: 50 vooraf ingeladen oefeningen over alle 8 spiergroepen, plus ondersteuning om je eigen oefeningen toe te voegen.
 - **Interactief 3D-spiermodel & blessurebewaking**: bekijk per oefening de bewegingsanimatie, primaire/secundaire spieren en waarschuwingen voor overbelasting (zoals onderrug, schouders en knieën) met **1-tik veilige alternatieven**.
 
 ### Live Workout Power Tools

@@ -104,7 +104,13 @@ enum class AnimationMotionType {
     CRUNCH,
     PLANK,
     HANGING_LEG_RAISE,
-    KETTLEBELL_SWING;
+    KETTLEBELL_SWING,
+    LEG_EXTENSION,
+    LEG_CURL,
+    CALF_RAISE,
+    OVERHEAD_TRICEP_EXT,
+    SHRUG,
+    GLUTE_KICKBACK;
 
     companion object {
         fun fromCode(code: String): AnimationMotionType =

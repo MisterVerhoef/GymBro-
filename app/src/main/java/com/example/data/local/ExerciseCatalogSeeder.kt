@@ -432,5 +432,5 @@ object ExerciseCatalogSeeder {
             defaultWeightKg = 0.0,
             defaultRestSeconds = 60
         )
-    )
+    ) + ExerciseCatalogExtras.buildAdditionalExercises()
 }

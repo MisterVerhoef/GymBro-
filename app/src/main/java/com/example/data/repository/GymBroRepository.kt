@@ -147,9 +147,8 @@ class GymBroRepository(
 
     suspend fun ensureSeeded() = withContext(Dispatchers.IO) {
         seedMutex.withLock {
-            if (exerciseDao.getExerciseCount() == 0) {
-                exerciseDao.insertAll(ExerciseCatalogSeeder.buildDefaultExercises())
-            }
+            // Always insert any newly added built-in catalog exercises without touching existing rows
+            exerciseDao.insertMissing(ExerciseCatalogSeeder.buildDefaultExercises())
             if (workoutPlanDao.getPlanCount() == 0) {
                 val now = System.currentTimeMillis()
                 val pushPlanId = workoutPlanDao.insertPlan(
@@ -554,10 +553,8 @@ class GymBroRepository(
     suspend fun restoreBackupJson(rawJson: String): GymBroThemeState? = withContext(Dispatchers.IO) {
         val snapshot = GymBroBackupSerializer.fromJson(rawJson)
 
-        // Ensure default catalog stays intact while replacing user custom exercises cleanly
-        if (exerciseDao.getExerciseCount() == 0) {
-            exerciseDao.insertAll(ExerciseCatalogSeeder.buildDefaultExercises())
-        }
+        // Ensure full built-in catalog is present while replacing user custom exercises cleanly
+        exerciseDao.insertMissing(ExerciseCatalogSeeder.buildDefaultExercises())
         exerciseDao.deleteAllCustomExercises()
         if (snapshot.customExercises.isNotEmpty()) {
             exerciseDao.insertAll(snapshot.customExercises.map { it.copy(isCustom = true) })

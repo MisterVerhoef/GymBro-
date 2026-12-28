@@ -192,6 +192,12 @@ private val motionPresetOptions: List<Pair<AnimationMotionType, String>> = listO
     AnimationMotionType.BICEP_CURL to "Arm Curl",
     AnimationMotionType.TRICEP_PUSHDOWN to "Tricep Pushdown",
     AnimationMotionType.LUNGE to "Lunge / Split Squat",
+    AnimationMotionType.LEG_EXTENSION to "Leg Extension",
+    AnimationMotionType.LEG_CURL to "Leg Curl",
+    AnimationMotionType.CALF_RAISE to "Calf Raise",
+    AnimationMotionType.OVERHEAD_TRICEP_EXT to "Overhead Triceps",
+    AnimationMotionType.SHRUG to "Shrug (Traps)",
+    AnimationMotionType.GLUTE_KICKBACK to "Glute Kickback",
     AnimationMotionType.HIP_THRUST to "Hip Thrust / Brug",
     AnimationMotionType.PLANK to "Plank / Core"
 )

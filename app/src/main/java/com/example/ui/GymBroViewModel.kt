@@ -1151,6 +1151,8 @@ class GymBroViewModel(
     private fun formatAiError(e: Exception): String {
         val raw = e.localizedMessage.orEmpty()
         return when {
+            raw.contains("Default FirebaseApp is not initialized", ignoreCase = true) ->
+                "Firebase is niet geconfigureerd in deze APK-build (app/google-services.json ontbrak op GitHub). Voeg het GitHub Secret GOOGLE_SERVICES_JSON_BASE64 toe in je repository-instellingen en bouw een nieuwe release."
             raw.contains("Unable to resolve host", ignoreCase = true) ||
                 raw.contains("network", ignoreCase = true) ->
                 "Geen internetverbinding. De GymBro AI Coach heeft internet nodig."

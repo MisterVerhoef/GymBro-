@@ -81,7 +81,7 @@ Voeg onder **GitHub Repository → Settings → Secrets and variables → Action
 - `RELEASE_KEYSTORE_BASE64`: jouw `.jks` release-keystore (alias `upload`) gecodeerd als base64 (`base64 -w 0 my-upload-key.jks`)
 - `STORE_PASSWORD`: wachtwoord van de keystore
 - `KEY_PASSWORD`: wachtwoord van de `upload`-key
-- *(Optioneel)* `GOOGLE_SERVICES_JSON_BASE64`: alleen nodig als je `app/google-services.json` uit git wilt halen.
+- `GOOGLE_SERVICES_JSON_BASE64` *(nodig voor GymBro AI Coach in GitHub-builds)*: plak hier de volledige inhoud van `app/google-services.json` (zowel ruwe JSON als base64 wordt automatisch herkend), omdat AI Studio dit bestand niet naar GitHub pusht.
 
 Zodra de 3 signing-secrets zijn ingesteld, schakelt `android-release.yml` automatisch over op `gradle :app:assembleRelease`. Elke release toont voortaan ook de **Certificaat SHA-256** in de release-notities.
 

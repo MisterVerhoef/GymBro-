@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -97,6 +98,7 @@ fun WorkoutStreakHeatmapCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -110,13 +112,17 @@ fun WorkoutStreakHeatmapCard(
                         text = stringResource(R.string.heatmap_title),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = PureWhite
+                        color = PureWhite,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Spacer(modifier = Modifier.width(6.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     NeonPillBadge(
-                        text = "${consistency.activeWeeksStreak} wk streak",
+                        text = "${consistency.activeWeeksStreak} wk",
                         accentColor = VoltLime
                     )
                     NeonPillBadge(

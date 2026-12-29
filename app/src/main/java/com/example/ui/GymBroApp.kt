@@ -165,6 +165,7 @@ fun GymBroApp(viewModel: GymBroViewModel) {
     val restTimer by viewModel.restTimer.collectAsStateWithLifecycle()
     val recentSessions by viewModel.recentSessions.collectAsStateWithLifecycle()
     val weeklyMuscleVolumes by viewModel.weeklyMuscleVolumes.collectAsStateWithLifecycle()
+    val weeklyOverview by viewModel.weeklyOverview.collectAsStateWithLifecycle()
     val activeWorkout by viewModel.activeWorkout.collectAsStateWithLifecycle()
     val overloadSuggestions by viewModel.overloadSuggestions.collectAsStateWithLifecycle()
     val workoutConsistency by viewModel.workoutConsistency.collectAsStateWithLifecycle()
@@ -231,6 +232,7 @@ fun GymBroApp(viewModel: GymBroViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.syncRestTimerOnResume()
+                viewModel.syncWorkoutClockOnResume()
                 viewModel.refreshInstallPermissionOnResume(context)
             }
         }
@@ -346,14 +348,20 @@ fun GymBroApp(viewModel: GymBroViewModel) {
                             WorkoutPlansScreen(
                                 plans = plans,
                                 totalExercisesInDb = allExercises.size,
+                                weeklyOverview = weeklyOverview,
                                 weeklyVolumes = weeklyMuscleVolumes,
                                 recentSessions = recentSessions,
                                 workoutConsistency = workoutConsistency,
                                 onOpenPlan = { planId ->
                                     navController.navigate("plan_detail/$planId")
                                 },
-                                onCreatePlan = { name, goal, onCreated ->
-                                    viewModel.createPlan(name, goal, onCreated)
+                                onStartWorkoutFromWeek = { plan ->
+                                    viewModel.startWorkout(plan)
+                                    navController.navigate("plan_detail/${plan.id}")
+                                },
+                                onTogglePlanWeekday = viewModel::togglePlanWeekday,
+                                onCreatePlan = { name, goal, days, onCreated ->
+                                    viewModel.createPlan(name, goal, days, onCreated)
                                 },
                                 onUpdatePlan = viewModel::updatePlan,
                                 onDuplicatePlan = viewModel::duplicatePlan,

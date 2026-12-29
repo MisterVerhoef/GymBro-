@@ -228,4 +228,17 @@
     <string name="backup_section_subtitle">Bewaar al je schema\'s, PR\'s, profiel, thema\'s en gewichtslijst veilig als lokaal JSON-bestand</string>
     <string name="backup_export_cta">Exporteer JSON</string>
     <string name="backup_restore_cta">Herstel JSON</string>
+
+    <!-- Weekly Workout Overview (Ma-Zo) & Session Duration -->
+    <string name="weekly_overview_title">Weekoverzicht</string>
+    <string name="weekly_overview_rest_day">Rustdag</string>
+    <string name="weekly_overview_no_plans_day">Geen schema gekoppeld aan deze dag — rustdag of tik hieronder om een schema te plannen.</string>
+    <string name="weekly_overview_assign_label">Koppel schema aan %1$s</string>
+    <string name="weekly_overview_start_cta">Start</string>
+    <string name="weekly_overview_open_cta">Openen</string>
+    <string name="weekly_overview_completed_badge">Voltooid</string>
+    <string name="weekly_overview_planned_badge">Gepland</string>
+    <string name="plans_weekdays_label">Trainingsdagen (optioneel)</string>
+    <string name="plan_detail_rest_included">Incl. ~%1$dm rust</string>
+    <string name="workout_clock_includes_rest">Incl. rustpauzes</string>
 </resources>

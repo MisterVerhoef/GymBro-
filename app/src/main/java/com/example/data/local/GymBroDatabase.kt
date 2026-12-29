@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WorkoutSetLogEntity::class,
         BodyWeightLogEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class GymBroDatabase : RoomDatabase() {
@@ -106,6 +106,12 @@ abstract class GymBroDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `workout_plans` ADD COLUMN `scheduledDays` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): GymBroDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -113,7 +119,7 @@ abstract class GymBroDatabase : RoomDatabase() {
                     GymBroDatabase::class.java,
                     "gymbro_local.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }

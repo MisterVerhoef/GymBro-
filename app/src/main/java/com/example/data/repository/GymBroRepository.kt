@@ -21,6 +21,7 @@ import com.example.data.model.Exercise
 import com.example.data.model.ExerciseProgressStats
 import com.example.data.model.LoggedSetEntry
 import com.example.data.model.UserProfile
+import com.example.data.model.Weekday
 import com.example.data.model.WorkoutPlanItem
 import com.example.data.model.WorkoutPlanWithItems
 import com.example.data.model.WorkoutSessionSummary
@@ -108,7 +109,8 @@ class GymBroRepository(
                 name = plan.name,
                 goal = plan.goal,
                 updatedAt = plan.updatedAt,
-                items = mappedItems
+                items = mappedItems,
+                scheduledDays = Weekday.parseCsv(plan.scheduledDays)
             )
         }
     }
@@ -141,7 +143,8 @@ class GymBroRepository(
             name = plan.name,
             goal = plan.goal,
             updatedAt = plan.updatedAt,
-            items = mappedItems
+            items = mappedItems,
+            scheduledDays = Weekday.parseCsv(plan.scheduledDays)
         )
     }
 
@@ -155,7 +158,8 @@ class GymBroRepository(
                     WorkoutPlanEntity(
                         name = "Push Day — Kracht",
                         goal = "Borst, Schouders & Triceps • Maandag",
-                        updatedAt = now
+                        updatedAt = now,
+                        scheduledDays = Weekday.toCsv(setOf(Weekday.MONDAY, Weekday.THURSDAY))
                     )
                 )
                 workoutPlanDao.insertPlanExercise(
@@ -211,7 +215,8 @@ class GymBroRepository(
                     WorkoutPlanEntity(
                         name = "Full Body — Onderrug-slim",
                         goal = "Rug, Benen & Core met gebalanceerde belasting",
-                        updatedAt = now - 60_000L
+                        updatedAt = now - 60_000L,
+                        scheduledDays = Weekday.toCsv(setOf(Weekday.WEDNESDAY, Weekday.SATURDAY))
                     )
                 )
                 workoutPlanDao.insertPlanExercise(
@@ -266,12 +271,17 @@ class GymBroRepository(
         }
     }
 
-    suspend fun createPlan(name: String, goal: String): Long = withContext(Dispatchers.IO) {
+    suspend fun createPlan(
+        name: String,
+        goal: String,
+        scheduledDays: Set<Weekday> = emptySet()
+    ): Long = withContext(Dispatchers.IO) {
         workoutPlanDao.insertPlan(
             WorkoutPlanEntity(
                 name = name.trim(),
                 goal = goal.trim(),
-                updatedAt = System.currentTimeMillis()
+                updatedAt = System.currentTimeMillis(),
+                scheduledDays = Weekday.toCsv(scheduledDays)
             )
         )
     }
@@ -303,15 +313,35 @@ class GymBroRepository(
         newPlanId
     }
 
-    suspend fun updatePlan(planId: Long, name: String, goal: String) = withContext(Dispatchers.IO) {
+    suspend fun updatePlan(
+        planId: Long,
+        name: String,
+        goal: String,
+        scheduledDays: Set<Weekday>? = null
+    ) = withContext(Dispatchers.IO) {
+        val existingDays = scheduledDays?.let { Weekday.toCsv(it) }
+            ?: workoutPlanDao.getPlanByIdOnce(planId)?.scheduledDays.orEmpty()
         workoutPlanDao.updatePlan(
             WorkoutPlanEntity(
                 id = planId,
                 name = name.trim(),
                 goal = goal.trim(),
-                updatedAt = System.currentTimeMillis()
+                updatedAt = System.currentTimeMillis(),
+                scheduledDays = existingDays
             )
         )
+    }
+
+    suspend fun togglePlanWeekday(planId: Long, day: Weekday): Set<Weekday> = withContext(Dispatchers.IO) {
+        val existing = workoutPlanDao.getPlanByIdOnce(planId) ?: return@withContext emptySet()
+        val currentDays = Weekday.parseCsv(existing.scheduledDays)
+        val updatedDays = if (day in currentDays) currentDays - day else currentDays + day
+        workoutPlanDao.updatePlanScheduledDays(
+            planId = planId,
+            scheduledDays = Weekday.toCsv(updatedDays),
+            timestamp = System.currentTimeMillis()
+        )
+        updatedDays
     }
 
     suspend fun deletePlan(planId: Long) = withContext(Dispatchers.IO) {
@@ -407,7 +437,8 @@ class GymBroRepository(
             WorkoutPlanEntity(
                 name = copyName,
                 goal = plan.goal,
-                updatedAt = System.currentTimeMillis()
+                updatedAt = System.currentTimeMillis(),
+                scheduledDays = Weekday.toCsv(plan.scheduledDays)
             )
         )
         plan.items.sortedBy { it.sortOrder }.forEachIndexed { index, item ->
@@ -570,7 +601,10 @@ class GymBroRepository(
                 WorkoutPlanEntity(
                     name = planDto.name,
                     goal = planDto.goal,
-                    updatedAt = planDto.updatedAt
+                    updatedAt = planDto.updatedAt,
+                    scheduledDays = Weekday.toCsv(
+                        planDto.scheduledDays.mapNotNull { Weekday.fromCode(it) }.toSet()
+                    )
                 )
             )
             planDto.items.forEachIndexed { idx, itemDto ->

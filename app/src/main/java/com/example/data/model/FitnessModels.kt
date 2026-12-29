@@ -161,19 +161,79 @@ data class WorkoutPlanItem(
     val sortOrder: Int
 )
 
+enum class Weekday(
+    val shortLabel: String,
+    val fullName: String,
+    val calendarDayOfWeek: Int
+) {
+    MONDAY("Ma", "Maandag", java.util.Calendar.MONDAY),
+    TUESDAY("Di", "Dinsdag", java.util.Calendar.TUESDAY),
+    WEDNESDAY("Wo", "Woensdag", java.util.Calendar.WEDNESDAY),
+    THURSDAY("Do", "Donderdag", java.util.Calendar.THURSDAY),
+    FRIDAY("Vr", "Vrijdag", java.util.Calendar.FRIDAY),
+    SATURDAY("Za", "Zaterdag", java.util.Calendar.SATURDAY),
+    SUNDAY("Zo", "Zondag", java.util.Calendar.SUNDAY);
+
+    companion object {
+        fun fromCode(code: String): Weekday? =
+            entries.firstOrNull { it.name.equals(code.trim(), ignoreCase = true) }
+
+        fun fromCalendarDay(calendarDayOfWeek: Int): Weekday =
+            entries.firstOrNull { it.calendarDayOfWeek == calendarDayOfWeek } ?: MONDAY
+
+        fun parseCsv(raw: String): Set<Weekday> =
+            raw.split(",")
+                .mapNotNull { fromCode(it) }
+                .sortedBy { it.ordinal }
+                .toSet()
+
+        fun toCsv(days: Set<Weekday>): String =
+            days.sortedBy { it.ordinal }.joinToString(",") { it.name }
+    }
+}
+
 data class WorkoutPlanWithItems(
     val id: Long,
     val name: String,
     val goal: String,
     val updatedAt: Long,
-    val items: List<WorkoutPlanItem>
+    val items: List<WorkoutPlanItem>,
+    val scheduledDays: Set<Weekday> = emptySet()
 ) {
     val totalSets: Int get() = items.sumOf { it.sets }
+
+    /** Estimated active lifting seconds (~45s per set including setup/bracing). */
+    val estimatedActiveSeconds: Int
+        get() = items.sumOf { it.sets * 45 }
+
+    /**
+     * Estimated total rest & transition seconds:
+     * - (sets - 1) * restSeconds between sets within each exercise
+     * - max(restSeconds, 120s) transition/setup pause between consecutive exercises
+     */
+    val estimatedRestSeconds: Int
+        get() {
+            if (items.isEmpty()) return 0
+            val intraExerciseRest = items.sumOf { item ->
+                (item.sets - 1).coerceAtLeast(0) * item.restSeconds
+            }
+            val interExerciseTransitions = items.dropLast(1).sumOf { item ->
+                maxOf(item.restSeconds, 120)
+            }
+            return intraExerciseRest + interExerciseTransitions
+        }
+
+    /** Estimated rest & transition minutes included in [estimatedMinutes]. */
+    val estimatedRestMinutes: Int
+        get() = if (items.isEmpty()) 0 else kotlin.math.round(estimatedRestSeconds / 60.0).toInt()
+
+    /** Total realistic workout duration in minutes (active sets + all rest pauses + transitions + 2m start). */
     val estimatedMinutes: Int
         get() = if (items.isEmpty()) 0 else {
-            val seconds = items.sumOf { it.sets * (40 + it.restSeconds) }
-            (seconds / 60).coerceAtLeast(5)
+            val totalSeconds = estimatedActiveSeconds + estimatedRestSeconds + 120
+            kotlin.math.round(totalSeconds / 60.0).toInt().coerceAtLeast(5)
         }
+
     val highLowerBackLoadCount: Int
         get() = items.count {
             it.exercise.overloadZone == OverloadZone.LOWER_BACK &&

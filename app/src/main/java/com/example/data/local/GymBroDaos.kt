@@ -66,8 +66,14 @@ interface WorkoutPlanDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPlan(plan: WorkoutPlanEntity): Long
 
+    @Query("SELECT * FROM workout_plans WHERE id = :planId LIMIT 1")
+    suspend fun getPlanByIdOnce(planId: Long): WorkoutPlanEntity?
+
     @Update
     suspend fun updatePlan(plan: WorkoutPlanEntity)
+
+    @Query("UPDATE workout_plans SET scheduledDays = :scheduledDays, updatedAt = :timestamp WHERE id = :planId")
+    suspend fun updatePlanScheduledDays(planId: Long, scheduledDays: String, timestamp: Long = System.currentTimeMillis())
 
     @Query("UPDATE workout_plans SET updatedAt = :timestamp WHERE id = :planId")
     suspend fun touchPlan(planId: Long, timestamp: Long = System.currentTimeMillis())

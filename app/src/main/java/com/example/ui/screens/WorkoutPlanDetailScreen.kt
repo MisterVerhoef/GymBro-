@@ -83,6 +83,7 @@ import com.example.data.model.Exercise
 import com.example.data.model.OverloadRiskLevel
 import com.example.data.model.OverloadZone
 import com.example.data.model.UserProfile
+import com.example.data.model.Weekday
 import com.example.data.model.WorkoutPlanItem
 import com.example.data.model.WorkoutPlanWithItems
 import com.example.ui.ActiveSetEntry
@@ -124,7 +125,7 @@ fun WorkoutPlanDetailScreen(
     activeWorkout: ActiveWorkoutState?,
     overloadSuggestions: Map<String, OverloadSuggestion> = emptyMap(),
     onBack: () -> Unit,
-    onUpdatePlan: (planId: Long, name: String, goal: String) -> Unit,
+    onUpdatePlan: (planId: Long, name: String, goal: String, scheduledDays: Set<Weekday>) -> Unit,
     onDuplicatePlan: (WorkoutPlanWithItems) -> Unit,
     onDeletePlan: (Long) -> Unit,
     onOpenExerciseDetail: (String) -> Unit,
@@ -313,7 +314,15 @@ fun WorkoutPlanDetailScreen(
                         ) {
                             PlanStatCell(plan.items.size.toString(), "Oefeningen", VoltLime)
                             PlanStatCell(plan.totalSets.toString(), "Totaal sets", CyberCyan)
-                            PlanStatCell("~${plan.estimatedMinutes}m", "Geschatte duur", PureWhite)
+                            PlanStatCell(
+                                value = "~${plan.estimatedMinutes}m",
+                                label = if (plan.estimatedRestMinutes > 0) {
+                                    stringResource(R.string.plan_detail_rest_included, plan.estimatedRestMinutes)
+                                } else {
+                                    "Geschatte duur"
+                                },
+                                color = PureWhite
+                            )
                         }
                     }
                 }
@@ -561,9 +570,10 @@ fun WorkoutPlanDetailScreen(
             title = stringResource(R.string.plans_edit_dialog_title),
             initialName = plan.name,
             initialGoal = plan.goal,
+            initialScheduledDays = plan.scheduledDays,
             onDismiss = { showEditPlanDialog = false },
-            onSave = { name, goal ->
-                onUpdatePlan(plan.id, name, goal)
+            onSave = { name, goal, days ->
+                onUpdatePlan(plan.id, name, goal, days)
                 showEditPlanDialog = false
             }
         )
@@ -788,13 +798,21 @@ private fun ActiveWorkoutSessionCard(
                     icon = Icons.Rounded.PlayArrow,
                     filled = true
                 )
-                Text(
-                    text = timeText,
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
-                    color = VoltLime
-                )
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = timeText,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp,
+                        color = VoltLime
+                    )
+                    Text(
+                        text = stringResource(R.string.workout_clock_includes_rest),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             LinearProgressIndicator(

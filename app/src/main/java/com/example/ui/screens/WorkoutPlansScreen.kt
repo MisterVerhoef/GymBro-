@@ -27,6 +27,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -62,9 +63,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.MuscleGroup
+import com.example.data.model.Weekday
 import com.example.data.model.WorkoutPlanWithItems
 import com.example.data.model.WorkoutSessionSummary
 import com.example.ui.MuscleVolumeSummary
+import com.example.ui.WeeklyWorkoutOverview
 import com.example.ui.WorkoutConsistencySummary
 import com.example.ui.components.DeletePlanConfirmDialog
 import com.example.ui.components.LiquidGlassCard
@@ -72,6 +75,7 @@ import com.example.ui.components.NeonPillBadge
 import com.example.ui.components.PlanEditorDialog
 import com.example.ui.components.RecentWorkoutsCard
 import com.example.ui.components.WeeklyMuscleVolumeCard
+import com.example.ui.components.WeeklyWorkoutOverviewCard
 import com.example.ui.components.WorkoutStreakHeatmapCard
 import com.example.ui.theme.CyberCyan
 import com.example.ui.theme.GlassBorderBright
@@ -89,6 +93,7 @@ import com.example.ui.theme.VoltLimeDark
 fun WorkoutPlansScreen(
     plans: List<WorkoutPlanWithItems>,
     totalExercisesInDb: Int,
+    weeklyOverview: WeeklyWorkoutOverview,
     weeklyVolumes: List<MuscleVolumeSummary>,
     recentSessions: List<WorkoutSessionSummary>,
     workoutConsistency: WorkoutConsistencySummary = WorkoutConsistencySummary(
@@ -99,8 +104,10 @@ fun WorkoutPlansScreen(
         heatmapDays = emptyList()
     ),
     onOpenPlan: (Long) -> Unit,
-    onCreatePlan: (name: String, goal: String, onCreated: (Long) -> Unit) -> Unit,
-    onUpdatePlan: (planId: Long, name: String, goal: String) -> Unit,
+    onStartWorkoutFromWeek: (WorkoutPlanWithItems) -> Unit,
+    onTogglePlanWeekday: (planId: Long, day: Weekday) -> Unit,
+    onCreatePlan: (name: String, goal: String, scheduledDays: Set<Weekday>, onCreated: (Long) -> Unit) -> Unit,
+    onUpdatePlan: (planId: Long, name: String, goal: String, scheduledDays: Set<Weekday>) -> Unit,
     onDuplicatePlan: (WorkoutPlanWithItems) -> Unit,
     onDeletePlan: (Long) -> Unit,
     onDeleteSession: (Long) -> Unit,
@@ -131,6 +138,17 @@ fun WorkoutPlansScreen(
                     exerciseCount = totalExercisesInDb,
                     onExploreCatalog = onOpenCatalog,
                     onOpenThemePicker = onOpenThemePicker
+                )
+            }
+
+            // Interactive Monday-to-Sunday Weekly Workout Overview Strip
+            item(key = "weekly_overview_strip") {
+                WeeklyWorkoutOverviewCard(
+                    overview = weeklyOverview,
+                    allPlans = plans,
+                    onOpenPlan = onOpenPlan,
+                    onStartWorkout = onStartWorkoutFromWeek,
+                    onTogglePlanWeekday = onTogglePlanWeekday
                 )
             }
 
@@ -284,9 +302,9 @@ fun WorkoutPlansScreen(
         PlanEditorDialog(
             title = stringResource(R.string.plans_create_dialog_title),
             onDismiss = { showCreateDialog = false },
-            onSave = { name, goal ->
+            onSave = { name, goal, days ->
                 showCreateDialog = false
-                onCreatePlan(name, goal) { createdId ->
+                onCreatePlan(name, goal, days) { createdId ->
                     onOpenPlan(createdId)
                 }
             }
@@ -298,9 +316,10 @@ fun WorkoutPlansScreen(
             title = stringResource(R.string.plans_edit_dialog_title),
             initialName = target.name,
             initialGoal = target.goal,
+            initialScheduledDays = target.scheduledDays,
             onDismiss = { editingPlan = null },
-            onSave = { name, goal ->
-                onUpdatePlan(target.id, name, goal)
+            onSave = { name, goal, days ->
+                onUpdatePlan(target.id, name, goal, days)
                 editingPlan = null
             }
         )
@@ -571,6 +590,16 @@ private fun WorkoutPlanGlassCard(
                     text = "${plan.totalSets} sets",
                     accentColor = CyberCyan
                 )
+                if (plan.scheduledDays.isNotEmpty()) {
+                    val daysLabel = plan.scheduledDays
+                        .sortedBy { it.ordinal }
+                        .joinToString(" • ") { it.shortLabel }
+                    NeonPillBadge(
+                        text = daysLabel,
+                        accentColor = VoltLime,
+                        icon = Icons.Rounded.CalendarMonth
+                    )
+                }
                 if (plan.estimatedMinutes > 0) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

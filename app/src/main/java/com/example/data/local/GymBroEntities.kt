@@ -42,7 +42,8 @@ data class WorkoutPlanEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val name: String,
     val goal: String,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val scheduledDays: String = ""
 )
 
 @Entity(

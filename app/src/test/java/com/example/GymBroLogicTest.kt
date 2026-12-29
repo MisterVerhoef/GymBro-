@@ -522,6 +522,7 @@ class GymBroLogicTest {
                     name = "Push Day",
                     goal = "Kracht",
                     updatedAt = 123_456_000L,
+                    scheduledDays = listOf("MONDAY", "THURSDAY"),
                     items = listOf(
                         com.example.data.backup.BackupPlanItemDto(
                             exerciseId = "bench_press",
@@ -570,6 +571,7 @@ class GymBroLogicTest {
         val json = com.example.data.backup.GymBroBackupSerializer.toJson(snapshot)
         val restored = com.example.data.backup.GymBroBackupSerializer.fromJson(json)
         assertEquals("Push Day", restored.plans.first().name)
+        assertEquals(listOf("MONDAY", "THURSDAY"), restored.plans.first().scheduledDays)
         assertEquals(82.5, restored.bodyWeightLogs.first().weightKg, 0.01)
         assertEquals(8, restored.sessions.first().setLogs.first().rpe)
         assertEquals("CYBER_VOLT", restored.theme?.presetName)
@@ -617,5 +619,116 @@ class GymBroLogicTest {
         // Deduplicated alert consumption prevents double beep between Service and Compose UI
         assertTrue(com.example.timer.RestTimerController.consumeAlertIfNeeded(1))
         assertFalse(com.example.timer.RestTimerController.consumeAlertIfNeeded(1))
+    }
+
+    @Test
+    fun `weekday CSV roundtrip and rest-inclusive plan duration reflect rest pauses and transitions`() {
+        val days = setOf(
+            com.example.data.model.Weekday.THURSDAY,
+            com.example.data.model.Weekday.MONDAY
+        )
+        val csv = com.example.data.model.Weekday.toCsv(days)
+        assertEquals("MONDAY,THURSDAY", csv)
+        assertEquals(days, com.example.data.model.Weekday.parseCsv(csv))
+
+        val catalog = ExerciseCatalogSeeder.buildDefaultExercises().map { it.toDomain() }.associateBy { it.id }
+        val bench = catalog.getValue("bench_press")
+        val pullUp = catalog.getValue("pull_up")
+
+        val shortRestPlan = WorkoutPlanWithItems(
+            id = 1L,
+            name = "Korte rust",
+            goal = "Conditie",
+            updatedAt = 0L,
+            scheduledDays = days,
+            items = listOf(
+                WorkoutPlanItem(1L, 1L, bench, EquipmentVariation.BARBELL, sets = 4, reps = 8, weightKg = 70.0, restSeconds = 60, sortOrder = 0),
+                WorkoutPlanItem(2L, 1L, pullUp, EquipmentVariation.BODYWEIGHT, sets = 4, reps = 8, weightKg = 0.0, restSeconds = 60, sortOrder = 1)
+            )
+        )
+        val longRestPlan = shortRestPlan.copy(
+            items = shortRestPlan.items.map { it.copy(restSeconds = 180) }
+        )
+
+        // Short rest: 8*45s active (360s) + (3*60 + 3*60) intra-set rest (360s) + 120s transition = 480s rest (8m), + 120s setup = 960s -> 16m
+        assertEquals(8, shortRestPlan.estimatedRestMinutes)
+        assertEquals(16, shortRestPlan.estimatedMinutes)
+
+        // Long rest: 8*45s active (360s) + (3*180 + 3*180) intra-set rest (1080s) + 180s transition = 1260s rest (21m), + 120s setup = 1740s -> 29m
+        assertEquals(21, longRestPlan.estimatedRestMinutes)
+        assertEquals(29, longRestPlan.estimatedMinutes)
+        assertTrue(longRestPlan.estimatedMinutes > shortRestPlan.estimatedMinutes)
+    }
+
+    @Test
+    fun `weekly workout overview maps Monday through Sunday with planned, completed, missed, and rest days`() {
+        // Choose a fixed Wednesday noon timestamp
+        val wedCal = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.MAY, 13, 12, 0, 0) // Wednesday May 13, 2026
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val wedNoon = wedCal.timeInMillis
+        val dayMs = 24L * 60L * 60L * 1000L
+        val monEvening = wedNoon - 2 * dayMs
+        val tueEvening = wedNoon - dayMs
+
+        val pushPlan = WorkoutPlanWithItems(
+            id = 1L,
+            name = "Push Day",
+            goal = "Borst",
+            updatedAt = 0L,
+            items = emptyList(),
+            scheduledDays = setOf(
+                com.example.data.model.Weekday.MONDAY,
+                com.example.data.model.Weekday.TUESDAY,
+                com.example.data.model.Weekday.THURSDAY
+            )
+        )
+        val sessions = listOf(
+            com.example.data.model.WorkoutSessionSummary(
+                id = 10L,
+                planId = 1L,
+                planName = "Push Day",
+                startedAt = monEvening - 42 * 60_000L,
+                completedAt = monEvening,
+                totalVolumeKg = 6200.0,
+                totalCompletedSets = 16
+            )
+        )
+
+        val overview = GymBroAnalytics.computeWeeklyOverview(
+            plans = listOf(pushPlan),
+            sessions = sessions,
+            nowMillis = wedNoon
+        )
+
+        assertEquals(7, overview.days.size)
+        assertEquals(com.example.data.model.Weekday.MONDAY, overview.days.first().weekday)
+        assertEquals(com.example.data.model.Weekday.SUNDAY, overview.days.last().weekday)
+        assertEquals(com.example.ui.WeeklyDayStatus.COMPLETED, overview.days[0].status) // Monday
+        assertEquals(com.example.ui.WeeklyDayStatus.MISSED_PLANNED, overview.days[1].status) // Tuesday (past, not logged)
+        assertTrue(overview.days[2].isToday) // Wednesday
+        assertEquals(com.example.ui.WeeklyDayStatus.REST, overview.days[2].status)
+        assertEquals(com.example.ui.WeeklyDayStatus.PLANNED, overview.days[3].status) // Thursday (upcoming)
+        assertEquals(1, overview.completedWorkoutsThisWeek)
+        assertEquals(3, overview.plannedWorkoutDaysThisWeek)
+        assertEquals(1, overview.completedPlannedDaysThisWeek)
+        assertEquals(42, overview.totalMinutesThisWeek)
+        assertEquals(16, overview.totalSetsThisWeek)
+        assertTrue(tueEvening > monEvening)
+    }
+
+    @Test
+    fun `active workout monotonic clock preserves elapsed seconds across background rest pauses`() {
+        val state = com.example.ui.ActiveWorkoutState(
+            planId = 1L,
+            planName = "Full Body",
+            startedAt = 1_750_000_000_000L,
+            startedElapsedRealtimeMs = 100_000L,
+            elapsedSeconds = 45
+        )
+        // Simulate 18 minutes (1080s) passing while phone screen is locked during rest pauses
+        val afterBackgroundRest = state.computeElapsedSeconds(nowElapsedRealtimeMs = 100_000L + 1_080_000L)
+        assertEquals(1080, afterBackgroundRest)
     }
 }

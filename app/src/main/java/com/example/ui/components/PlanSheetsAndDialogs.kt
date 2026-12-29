@@ -8,6 +8,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -67,6 +69,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.EquipmentVariation
 import com.example.data.model.Exercise
+import com.example.data.model.Weekday
 import com.example.data.model.WorkoutPlanWithItems
 import com.example.ui.RestTimerState
 import com.example.ui.theme.CyberCyan
@@ -82,16 +85,19 @@ import com.example.ui.theme.VoltLime
 import com.example.ui.theme.VoltLimeDark
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlanEditorDialog(
     title: String,
     initialName: String = "",
     initialGoal: String = "",
+    initialScheduledDays: Set<Weekday> = emptySet(),
     onDismiss: () -> Unit,
-    onSave: (String, String) -> Unit
+    onSave: (String, String, Set<Weekday>) -> Unit
 ) {
     var name by remember { mutableStateOf(initialName) }
     var goal by remember { mutableStateOf(initialGoal) }
+    var selectedDays by remember { mutableStateOf(initialScheduledDays) }
     val isValid = name.trim().isNotEmpty()
 
     AlertDialog(
@@ -132,11 +138,35 @@ fun PlanEditorDialog(
                         .fillMaxWidth()
                         .testTag("plan_goal_input")
                 )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(R.string.plans_weekdays_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Weekday.entries.forEach { day ->
+                            val isChosen = day in selectedDays
+                            LiquidGlassChip(
+                                label = day.shortLabel,
+                                selected = isChosen,
+                                accentColor = VoltLime,
+                                onClick = {
+                                    selectedDays = if (isChosen) selectedDays - day else selectedDays + day
+                                },
+                                modifier = Modifier.testTag("plan_weekday_${day.name}")
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onSave(name.trim(), goal.trim()) },
+                onClick = { onSave(name.trim(), goal.trim(), selectedDays) },
                 enabled = isValid,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = VoltLime,

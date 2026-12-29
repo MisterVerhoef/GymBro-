@@ -7,9 +7,13 @@ import com.example.data.model.MuscleGroup
 import com.example.data.model.OverloadRiskLevel
 import com.example.data.model.OverloadZone
 import com.example.data.model.UserProfile
+import com.example.data.model.Weekday
 import com.example.data.model.WorkoutPlanWithItems
 import com.example.data.model.WorkoutSessionSummary
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import kotlin.math.roundToInt
 
 data class MuscleVolumeSummary(
@@ -54,6 +58,41 @@ data class WorkoutConsistencySummary(
     val workoutsLast7Days: Int,
     val totalWorkouts: Int,
     val heatmapDays: List<HeatmapDayCell>
+)
+
+enum class WeeklyDayStatus {
+    COMPLETED,
+    PLANNED,
+    MISSED_PLANNED,
+    REST
+}
+
+data class WeeklyDayOverview(
+    val weekday: Weekday,
+    val dayStartMillis: Long,
+    val dayOfMonth: Int,
+    val isToday: Boolean,
+    val isPast: Boolean,
+    val scheduledPlans: List<WorkoutPlanWithItems>,
+    val completedSessions: List<WorkoutSessionSummary>
+) {
+    val status: WeeklyDayStatus
+        get() = when {
+            completedSessions.isNotEmpty() -> WeeklyDayStatus.COMPLETED
+            scheduledPlans.isNotEmpty() && isPast && !isToday -> WeeklyDayStatus.MISSED_PLANNED
+            scheduledPlans.isNotEmpty() -> WeeklyDayStatus.PLANNED
+            else -> WeeklyDayStatus.REST
+        }
+}
+
+data class WeeklyWorkoutOverview(
+    val weekRangeLabel: String,
+    val days: List<WeeklyDayOverview>,
+    val completedWorkoutsThisWeek: Int,
+    val plannedWorkoutDaysThisWeek: Int,
+    val completedPlannedDaysThisWeek: Int,
+    val totalMinutesThisWeek: Int,
+    val totalSetsThisWeek: Int
 )
 
 object GymBroAnalytics {
@@ -281,6 +320,68 @@ object GymBroAnalytics {
             workoutsLast7Days = last7DaysCount,
             totalWorkouts = sessions.size,
             heatmapDays = heatmap
+        )
+    }
+
+    /**
+     * Builds the Monday-to-Sunday weekly workout schedule & progress overview for the current week.
+     */
+    fun computeWeeklyOverview(
+        plans: List<WorkoutPlanWithItems>,
+        sessions: List<WorkoutSessionSummary>,
+        nowMillis: Long = System.currentTimeMillis()
+    ): WeeklyWorkoutOverview {
+        val todayStart = toDayStartMillis(nowMillis)
+        val todayCal = Calendar.getInstance().apply { timeInMillis = todayStart }
+        val todayWeekday = Weekday.fromCalendarDay(todayCal.get(Calendar.DAY_OF_WEEK))
+        val mondayOffset = -todayWeekday.ordinal
+
+        val mondayCal = (todayCal.clone() as Calendar).apply {
+            add(Calendar.DAY_OF_YEAR, mondayOffset)
+        }
+        val mondayStart = toDayStartMillis(mondayCal.timeInMillis)
+        val sundayCal = (mondayCal.clone() as Calendar).apply {
+            add(Calendar.DAY_OF_YEAR, 6)
+        }
+
+        val sessionsByDay = sessions.groupBy { toDayStartMillis(it.completedAt) }
+        val days = Weekday.entries.mapIndexed { idx, weekday ->
+            val dayCal = (mondayCal.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, idx)
+            }
+            val dayStart = toDayStartMillis(dayCal.timeInMillis)
+            val scheduled = plans.filter { weekday in it.scheduledDays }
+            val completed = sessionsByDay[dayStart].orEmpty().sortedByDescending { it.completedAt }
+            WeeklyDayOverview(
+                weekday = weekday,
+                dayStartMillis = dayStart,
+                dayOfMonth = dayCal.get(Calendar.DAY_OF_MONTH),
+                isToday = dayStart == todayStart,
+                isPast = dayStart < todayStart,
+                scheduledPlans = scheduled,
+                completedSessions = completed
+            )
+        }
+
+        val weekSessions = days.flatMap { it.completedSessions }
+        val plannedDaysCount = days.count { it.scheduledPlans.isNotEmpty() }
+        val completedPlannedCount = days.count {
+            it.scheduledPlans.isNotEmpty() && it.completedSessions.isNotEmpty()
+        }
+        val totalMinutes = weekSessions.sumOf { it.durationMinutes }
+        val totalSets = weekSessions.sumOf { it.totalCompletedSets }
+
+        val labelFormat = SimpleDateFormat("d MMM", Locale.forLanguageTag("nl-NL"))
+        val rangeLabel = "${labelFormat.format(Date(mondayStart))} – ${labelFormat.format(Date(sundayCal.timeInMillis))}"
+
+        return WeeklyWorkoutOverview(
+            weekRangeLabel = rangeLabel,
+            days = days,
+            completedWorkoutsThisWeek = weekSessions.size,
+            plannedWorkoutDaysThisWeek = plannedDaysCount,
+            completedPlannedDaysThisWeek = completedPlannedCount,
+            totalMinutesThisWeek = totalMinutes,
+            totalSetsThisWeek = totalSets
         )
     }
 

@@ -3,6 +3,7 @@ package com.example.ui
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -23,6 +24,7 @@ import com.example.data.model.ExerciseProgressStats
 import com.example.data.model.LoggedSetEntry
 import com.example.data.model.MuscleGroup
 import com.example.data.model.UserProfile
+import com.example.data.model.Weekday
 import com.example.data.model.WorkoutPlanItem
 import com.example.data.model.WorkoutPlanWithItems
 import com.example.data.model.WorkoutSessionSummary
@@ -88,6 +90,7 @@ data class ActiveWorkoutState(
     val planId: Long,
     val planName: String,
     val startedAt: Long,
+    val startedElapsedRealtimeMs: Long = 0L,
     val elapsedSeconds: Int = 0,
     val sets: List<ActiveSetEntry> = emptyList()
 ) {
@@ -97,6 +100,22 @@ data class ActiveWorkoutState(
         get() = sets.filter { it.isCompleted && !it.isWarmup }.sumOf { it.weightKg * it.reps }
     val progress: Float
         get() = if (totalCount == 0) 0f else (completedCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f)
+
+    /**
+     * Computes exact elapsed session seconds including all foreground and background rest pauses
+     * using the monotonic elapsedRealtime clock (falling back to wall-clock if unset).
+     */
+    fun computeElapsedSeconds(
+        nowElapsedRealtimeMs: Long,
+        nowWallClockMs: Long = System.currentTimeMillis()
+    ): Int {
+        val elapsedMs = if (startedElapsedRealtimeMs > 0L) {
+            (nowElapsedRealtimeMs - startedElapsedRealtimeMs).coerceAtLeast(0L)
+        } else {
+            (nowWallClockMs - startedAt).coerceAtLeast(0L)
+        }
+        return (elapsedMs / 1000L).toInt().coerceAtLeast(elapsedSeconds)
+    }
 }
 
 class GymBroViewModel(
@@ -222,6 +241,17 @@ class GymBroViewModel(
         GymBroAnalytics.calculateWeeklyMuscleVolume(plans, profile)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val weeklyOverview: StateFlow<WeeklyWorkoutOverview> = combine(
+        workoutPlans,
+        recentSessions
+    ) { plans, sessions ->
+        GymBroAnalytics.computeWeeklyOverview(plans, sessions)
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        GymBroAnalytics.computeWeeklyOverview(emptyList(), emptyList())
+    )
+
     init {
         viewModelScope.launch {
             repository.ensureSeeded()
@@ -297,22 +327,43 @@ class GymBroViewModel(
 
     // ==================== PLAN CRUD & DUPLICATION ====================
 
-    fun createPlan(name: String, goal: String, onCreated: (Long) -> Unit = {}) {
+    fun createPlan(
+        name: String,
+        goal: String,
+        scheduledDays: Set<Weekday> = emptySet(),
+        onCreated: (Long) -> Unit = {}
+    ) {
         val cleanName = name.trim()
         if (cleanName.isEmpty()) return
         viewModelScope.launch {
-            val id = repository.createPlan(cleanName, goal.trim())
+            val id = repository.createPlan(cleanName, goal.trim(), scheduledDays)
             _snackbarMessage.value = "Schema \"$cleanName\" aangemaakt"
             onCreated(id)
         }
     }
 
-    fun updatePlan(planId: Long, name: String, goal: String) {
+    fun updatePlan(
+        planId: Long,
+        name: String,
+        goal: String,
+        scheduledDays: Set<Weekday>? = null
+    ) {
         val cleanName = name.trim()
         if (cleanName.isEmpty()) return
         viewModelScope.launch {
-            repository.updatePlan(planId, cleanName, goal.trim())
+            repository.updatePlan(planId, cleanName, goal.trim(), scheduledDays)
             _snackbarMessage.value = "Schema bijgewerkt"
+        }
+    }
+
+    fun togglePlanWeekday(planId: Long, day: Weekday) {
+        viewModelScope.launch {
+            val updated = repository.togglePlanWeekday(planId, day)
+            _snackbarMessage.value = if (day in updated) {
+                "Schema ingepland op ${day.fullName}"
+            } else {
+                "Schema losgekoppeld van ${day.fullName}"
+            }
         }
     }
 
@@ -469,6 +520,7 @@ class GymBroViewModel(
             planId = plan.id,
             planName = plan.name,
             startedAt = System.currentTimeMillis(),
+            startedElapsedRealtimeMs = SystemClock.elapsedRealtime(),
             elapsedSeconds = 0,
             sets = initialSets
         )
@@ -594,6 +646,11 @@ class GymBroViewModel(
         }
         workoutElapsedJob?.cancel()
         val now = System.currentTimeMillis()
+        val finalElapsedSeconds = session.computeElapsedSeconds(
+            nowElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+            nowWallClockMs = now
+        )
+        val effectiveStartedAt = (now - finalElapsedSeconds * 1000L).coerceAtMost(session.startedAt)
         val entries = completed.map {
             LoggedSetEntry(
                 exerciseId = it.exerciseId,
@@ -613,7 +670,7 @@ class GymBroViewModel(
         val warmupSetsCount = entries.count { it.isWarmup }
         val report = CompletedWorkoutReport(
             planName = session.planName,
-            durationSeconds = session.elapsedSeconds,
+            durationSeconds = finalElapsedSeconds,
             workingSets = workingSetsCount,
             warmupSets = warmupSetsCount,
             totalVolumeKg = session.totalCompletedVolumeKg,
@@ -624,7 +681,7 @@ class GymBroViewModel(
             repository.saveWorkoutSession(
                 planId = session.planId,
                 planName = session.planName,
-                startedAt = session.startedAt,
+                startedAt = effectiveStartedAt,
                 completedSets = entries
             )
             _activeWorkout.value = null
@@ -705,13 +762,25 @@ class GymBroViewModel(
         }
     }
 
+    fun syncWorkoutClockOnResume() {
+        val current = _activeWorkout.value ?: return
+        val synced = current.computeElapsedSeconds(SystemClock.elapsedRealtime())
+        if (synced != current.elapsedSeconds) {
+            _activeWorkout.value = current.copy(elapsedSeconds = synced)
+        }
+        launchWorkoutClock()
+    }
+
     private fun launchWorkoutClock() {
         workoutElapsedJob?.cancel()
         workoutElapsedJob = viewModelScope.launch {
             while (true) {
-                delay(1000L)
                 val current = _activeWorkout.value ?: break
-                _activeWorkout.value = current.copy(elapsedSeconds = current.elapsedSeconds + 1)
+                val synced = current.computeElapsedSeconds(SystemClock.elapsedRealtime())
+                if (synced != current.elapsedSeconds) {
+                    _activeWorkout.value = current.copy(elapsedSeconds = synced)
+                }
+                delay(500L)
             }
         }
     }

@@ -28,7 +28,8 @@ data class BackupPlanDto(
     val name: String,
     val goal: String,
     val updatedAt: Long,
-    val items: List<BackupPlanItemDto>
+    val items: List<BackupPlanItemDto>,
+    val scheduledDays: List<String> = emptyList()
 )
 
 data class BackupSetLogDto(
@@ -129,6 +130,10 @@ object GymBroBackupSerializer {
                 name = plan.name,
                 goal = plan.goal,
                 updatedAt = plan.updatedAt,
+                scheduledDays = plan.scheduledDays
+                    .split(",")
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() },
                 items = byPlan[plan.id].orEmpty().sortedBy { it.sortOrder }.map { item ->
                     BackupPlanItemDto(
                         exerciseId = item.exerciseId,
